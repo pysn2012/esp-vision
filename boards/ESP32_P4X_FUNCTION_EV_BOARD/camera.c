@@ -473,6 +473,11 @@ esp_err_t esp_vision_camera_init(void)
         esp_vision_camera_set_defaults();
     }
 
+    ESP_LOGI(TAG, "camera init: internal_free=%zu internal_largest=%zu psram_free=%zu",
+             heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+             heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+
     ret = esp_vision_camera_video_init();
     if (ret != ESP_OK) {
         goto fail;
@@ -522,6 +527,11 @@ esp_err_t esp_vision_camera_init(void)
     return ESP_OK;
 
 fail:
+    ESP_LOGE(TAG, "camera init failed: %s internal_free=%zu internal_largest=%zu psram_free=%zu",
+             esp_err_to_name(ret),
+             heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+             heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
     esp_vision_camera_cleanup();
     esp_vision_debug_printf("[esp-vision] camera start failed: %s\r\n", esp_err_to_name(ret));
     return ret;

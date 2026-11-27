@@ -1,0 +1,64 @@
+# SPDX-FileCopyrightText: 2026 Espressif Systems (Shanghai) CO LTD
+#
+# SPDX-License-Identifier: Apache-2.0
+
+name: Firmware - P4X Function EV
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/p4x-csi-camera
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:v5.5.6
+      options: --user root
+    steps:
+      - name: Checkout firmware and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Build firmware
+        shell: bash
+        run: |
+          set -euo pipefail
+          . /opt/esp/idf/export.sh
+          real_ninja="$(command -v ninja)"
+          mkdir -p .ci-bin
+          printf '#!/bin/sh\nexec "%s" -j 2 "$@"\n' "$real_ninja" > .ci-bin/ninja
+          chmod +x .ci-bin/ninja
+          export PATH="$PWD/.ci-bin:$PATH"
+          idf.py --board ESP32_P4X_FUNCTION_EV_BOARD build
+
+      - name: Package flashable firmware
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_dir="build/ESP32_P4X_FUNCTION_EV_BOARD/idf5.5"
+          test -f "$build_dir/flash_args"
+          revision="$(git rev-parse --short HEAD)"
+          python -m esptool --chip esp32p4 merge_bin \
+            --output "esp-vision-ESP32_P4X_FUNCTION_EV_BOARD-${revision}.bin" \
+            "@${build_dir}/flash_args"
+          sha256sum "esp-vision-ESP32_P4X_FUNCTION_EV_BOARD-${revision}.bin"
+
+      - name: Upload firmware and build metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: esp-vision-p4x-function-ev
+          path: |
+            esp-vision-ESP32_P4X_FUNCTION_EV_BOARD-*.bin
+            build/ESP32_P4X_FUNCTION_EV_BOARD/idf5.5/flasher_args.json
+            build/ESP32_P4X_FUNCTION_EV_BOARD/idf5.5/project_description.json
+            build/ESP32_P4X_FUNCTION_EV_BOARD/idf5.5/sdkconfig
+          if-no-files-found: error
+          retention-days: 14

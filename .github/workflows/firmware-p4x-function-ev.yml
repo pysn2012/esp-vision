@@ -45,7 +45,7 @@ jobs:
           set -euo pipefail
           build_dir="build/ESP32_P4X_FUNCTION_EV_BOARD/idf5.5"
           test -f "$build_dir/flash_args"
-          revision="$(git rev-parse --short HEAD)"
+          revision="${GITHUB_SHA:0:7}"
           python -m esptool --chip esp32p4 merge_bin \
             --output "esp-vision-ESP32_P4X_FUNCTION_EV_BOARD-${revision}.bin" \
             "@${build_dir}/flash_args"

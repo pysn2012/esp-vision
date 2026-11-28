@@ -80,7 +80,20 @@ jobs:
           cp project_description.json "${ARTIFACTS_DIR}/${output}-project_description.json"
           cp sdkconfig "${ARTIFACTS_DIR}/${output}-sdkconfig"
           cp "${GITHUB_WORKSPACE}/build.log" "${ARTIFACTS_DIR}/${output}-build.log"
-          (cd "${ARTIFACTS_DIR}" && sha256sum ./*.bin ./*.json ./*-sdkconfig ./*-build.log > SHA256SUMS)
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import runpy
+
+          workspace = Path(os.environ["GITHUB_WORKSPACE"])
+          artifacts = Path(os.environ["ARTIFACTS_DIR"])
+          revision = os.environ["GITHUB_SHA"][:7]
+          output = f"esp-vision-M5STACK_TAB5-{revision}"
+          defaults = runpy.run_path(str(workspace / "boards/M5STACK_TAB5/board_inisetup.py"))
+          (artifacts / f"{output}-main.py").write_text(defaults["MAIN_PY"], encoding="utf-8")
+          (artifacts / f"{output}-README.txt").write_text(defaults["README_TXT"], encoding="utf-8")
+          PY
+          (cd "${ARTIFACTS_DIR}" && sha256sum ./*.bin ./*.json ./*-sdkconfig ./*-build.log ./*-main.py ./*-README.txt > SHA256SUMS)
           ls -lh "${ARTIFACTS_DIR}"
 
       - name: Upload firmware and build metadata

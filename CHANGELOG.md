@@ -22,6 +22,7 @@ All notable changes to ESP-VISION are recorded here. The format follows [Keep a 
 
 - Compile the M5Stack Tab5 LCD factory with the IDF 5.5 panel interface, Board Manager peripheral declarations and ST712x initialization array names.
 - Preserve M5Stack Tab5 camera teardown errors and expander ownership when CSI shutdown or power rollback fails.
+- Package the current M5Stack Tab5 default main.py and README with each firmware artifact so upgrades do not reuse an older on-device self-test.
 - Generate the UVC idle logo as a color MJPEG frame so hosts can start decoding color before the first camera frame.
 - Backport TinyUSB #4234 to serialize DWC2 transmit FIFO writes and flushes across cores and keep CDC responsive during UVC streaming.
 - Select the P4 software JPEG fallback when the default internal DMA heap cannot hold the hardware encoder's first descriptor.

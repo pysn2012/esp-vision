@@ -11,8 +11,6 @@
 
 #include <fcntl.h>
 #include <inttypes.h>
-#include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
@@ -26,8 +24,6 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_private/esp_cache_private.h"
-#include "esp_vfs.h"
-#include "freertos/semphr.h"
 #include "linux/videodev2.h"
 #include "sys/mman.h"
 
@@ -477,43 +473,10 @@ esp_err_t esp_vision_camera_init(void)
         esp_vision_camera_set_defaults();
     }
 
-    ESP_LOGE(TAG, "camera init: internal_free=%u internal_largest=%u psram_free=%u",
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
-    esp_vision_debug_printf("[esp-vision] camera init heap: internal_free=%u internal_largest=%u psram_free=%u\r\n",
-                            (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-                            (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
-                            (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
-
-    void *heap_probe = heap_caps_calloc(1, 1024, MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
-    ESP_LOGE(TAG, "camera heap probe: %s", heap_probe ? "ok" : "failed");
-    if (heap_probe) {
-        heap_caps_free(heap_probe);
-    }
-
-    SemaphoreHandle_t mutex_probe = xSemaphoreCreateMutex();
-    ESP_LOGE(TAG, "camera mutex probe: %s", mutex_probe ? "ok" : "failed");
-    if (mutex_probe) {
-        vSemaphoreDelete(mutex_probe);
-    }
-
-    char *vfs_path_probe = NULL;
-    int vfs_path_len = asprintf(&vfs_path_probe, "/dev/%s", "p4xprobe");
-    ESP_LOGE(TAG, "camera asprintf probe: %d", vfs_path_len);
-    if (vfs_path_len >= 0) {
-        free(vfs_path_probe);
-    }
-
-    esp_vfs_dump_registered_paths(stderr);
-    const esp_vfs_t vfs_probe = {
-        .flags = ESP_VFS_FLAG_CONTEXT_PTR,
-    };
-    esp_err_t vfs_ret = esp_vfs_register("/dev/p4xprobe", &vfs_probe, NULL);
-    ESP_LOGE(TAG, "camera VFS probe: %s", esp_err_to_name(vfs_ret));
-    if (vfs_ret == ESP_OK) {
-        esp_vfs_unregister("/dev/p4xprobe");
-    }
+    ESP_LOGI(TAG, "camera init: internal_free=%zu internal_largest=%zu psram_free=%zu",
+             heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+             heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
 
     ret = esp_vision_camera_video_init();
     if (ret != ESP_OK) {
@@ -564,17 +527,13 @@ esp_err_t esp_vision_camera_init(void)
     return ESP_OK;
 
 fail:
-    ESP_LOGE(TAG, "camera init failed: %s internal_free=%u internal_largest=%u psram_free=%u",
+    ESP_LOGE(TAG, "camera init failed: %s internal_free=%zu internal_largest=%zu psram_free=%zu",
              esp_err_to_name(ret),
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+             heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+             heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
     esp_vision_camera_cleanup();
-    esp_vision_debug_printf("[esp-vision] camera start failed: %s internal_free=%u internal_largest=%u psram_free=%u\r\n",
-                            esp_err_to_name(ret),
-                            (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-                            (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
-                            (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    esp_vision_debug_printf("[esp-vision] camera start failed: %s\r\n", esp_err_to_name(ret));
     return ret;
 }
 

@@ -3,49 +3,46 @@
 # SPDX-License-Identifier: Apache-2.0
 
 MAIN_PY = """\
-import display
-import image
+import gc
+import sensor
 import time
 
-print("ESP-VISION M5STACK_TAB5 ready (v0.2)")
-
-COLORS = (
-    (255, 0, 0),
-    (0, 255, 0),
-    (0, 0, 255),
-    (255, 255, 255),
-    (0, 0, 0),
-)
-
-lcd = display.Display(1280, 720, backlight=100)
-frame = image.Image(lcd.width(), lcd.height(), image.RGB565)
+print("ESP-VISION M5STACK_TAB5 ready (v0.3)")
 
 try:
-    width = frame.width()
-    height = frame.height()
-    bar_width = width // len(COLORS)
-    for index, color in enumerate(COLORS):
-        x = index * bar_width
-        w = width - x if index == len(COLORS) - 1 else bar_width
-        frame.draw_rectangle(x, 0, w, height, color=color, fill=True)
-    frame.draw_string(12, 12, "TAB5 1280x720", color=(255, 255, 255), scale=2)
-    lcd.write(frame, fit=False)
-    print("LCD size: %dx%d" % (width, height))
+    sensor.reset()
+    sensor.set_pixformat(sensor.RGB565)
+    sensor.set_framesize(sensor.QVGA)
+    sensor.skip_frames(time=1000)
 
-    while True:
-        for color in COLORS:
-            frame.draw_rectangle(0, 0, width, height, color=color, fill=True)
-            frame.draw_string(12, 12, "TAB5 LCD TEST", color=(255, 255, 255), scale=2)
-            lcd.write(frame, fit=False)
-            time.sleep_ms(1000)
+    status = sensor.status()
+    print("Camera PID: 0x%04x" % sensor.get_id())
+    print("Raw: %dx%d, output: %dx%d" %
+          (status["raw_width"], status["raw_height"], sensor.width(), sensor.height()))
+
+    frame_count = 100
+    started = time.ticks_us()
+    for index in range(frame_count):
+        img = sensor.snapshot()
+        if (index + 1) % 25 == 0:
+            gc.collect()
+            print("Captured %d/%d frames (%d bytes)" %
+                  (index + 1, frame_count, img.size()))
+    elapsed_us = time.ticks_diff(time.ticks_us(), started)
+    print("Capture complete: %.2f FPS, free heap: %d bytes" %
+          (frame_count * 1000000.0 / elapsed_us, gc.mem_free()))
 finally:
-    lcd.deinit()
+    try:
+        sensor.shutdown()
+    except OSError:
+        pass
 """
 
 README_TXT = """\
-ESP-VISION M5Stack Tab5 v0.2
+ESP-VISION M5Stack Tab5 v0.3
 
-This build initializes the ST7121/ST7123 MIPI-DSI LCD and runs an LCD self-test.
-The logical display is 1280x720 landscape. Camera support is not enabled yet.
+This build initializes the SC2356 camera through the SC202CS-compatible CSI
+driver and runs a 100-frame RGB565 capture self-test at QVGA. The ST7121/ST7123
+LCD driver is included; the default script does not start live preview yet.
 Edit main.py to run your Python vision script.
 """

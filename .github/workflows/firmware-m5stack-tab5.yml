@@ -60,6 +60,12 @@ jobs:
           grep -q '^CONFIG_ESP32P4_REV_MIN_FULL=100$' sdkconfig
           grep -q '^CONFIG_ESP_BOARD_DEV_DISPLAY_LCD_SUPPORT=y$' sdkconfig
           grep -q '^CONFIG_ESP_BOARD_DEV_DISPLAY_LCD_SUB_DSI_SUPPORT=y$' sdkconfig
+          grep -q '^CONFIG_ESP_BOARD_DEV_CAMERA_SUPPORT=y$' sdkconfig
+          grep -q '^CONFIG_ESP_BOARD_DEV_CAMERA_SUB_CSI_SUPPORT=y$' sdkconfig
+          grep -q '^CONFIG_CAMERA_SC202CS=y$' sdkconfig
+          grep -q '^CONFIG_CAMERA_SC202CS_MIPI_RAW8_1280X720_30FPS=y$' sdkconfig
+          grep -q '^CONFIG_CAMERA_SC202CS_MIPI_DEFAULT_FMT_RAW8_1280X720_30FPS=y$' sdkconfig
+          grep -q '^CONFIG_CAMERA_XCLK_USE_ESP_CLOCK_ROUTER=y$' sdkconfig
           if grep -q '^CONFIG_ESP32P4_REV_MIN_1=y$' sdkconfig; then
             echo "Unexpected ESP32-P4 v0.1 revision configuration" >&2
             exit 1

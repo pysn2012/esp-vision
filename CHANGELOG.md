@@ -8,6 +8,7 @@ All notable changes to ESP-VISION are recorded here. The format follows [Keep a 
 
 - Add the initial M5Stack Tab5 board skeleton for ESP32-P4 v1.x, with USB REPL/EV-MUX bring-up and camera, LCD, touch, microSD and wireless initialization deferred.
 - Add M5Stack Tab5 ST7121/ST7123 LCD detection, PI4IOE reset sequencing, backlight control and PPA-rotated 1280x720 landscape output, with a built-in LCD self-test.
+- Add M5Stack Tab5 SC2356 CSI capture through the SC202CS-compatible driver, including PI4IOE power sequencing, shared MIPI LDO ownership, 24 MHz XCLK, snapshots and a 100-frame self-test.
 - Release Knowledge MCP 0.3.0 with the archived firmware 2026.11.14 snapshot and advance the explicit latest firmware pointer. Preserve all three historical snapshots and exact-version queries for the already published Plugin 0.2.0.
 - Add opt-in board-specific UVC mode tables and an optional VM callback for negotiated host modes.
 - Add UVC examples for direct camera streaming, a fixed color chart, and app-controlled camera sizing after USB mode negotiation.
@@ -19,6 +20,8 @@ All notable changes to ESP-VISION are recorded here. The format follows [Keep a 
 
 ### Fixed
 
+- Compile the M5Stack Tab5 LCD factory with the IDF 5.5 panel interface, Board Manager peripheral declarations and ST712x initialization array names.
+- Preserve M5Stack Tab5 camera teardown errors and expander ownership when CSI shutdown or power rollback fails.
 - Generate the UVC idle logo as a color MJPEG frame so hosts can start decoding color before the first camera frame.
 - Backport TinyUSB #4234 to serialize DWC2 transmit FIFO writes and flushes across cores and keep CDC responsive during UVC streaming.
 - Select the P4 software JPEG fallback when the default internal DMA heap cannot hold the hardware encoder's first descriptor.

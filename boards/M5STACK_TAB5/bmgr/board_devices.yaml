@@ -16,6 +16,25 @@ devices:
       - name: i2c_master
         i2c_addr: [0x86]
 
+  - name: camera
+    type: camera
+    sub_type: csi
+    version: default
+    init_skip: true
+    depends_on: gpio_expander
+    config:
+      csi_config:
+        reset_io: -1
+        pwdn_io: -1
+        dont_init_ldo: true
+        xclk_config:
+          xclk_pin: 36
+          xclk_freq_hz: 24000000
+    peripherals:
+      - name: i2c_master
+        frequency: 400000
+      - name: ldo_mipi
+
   - name: display_lcd
     type: display_lcd
     sub_type: dsi

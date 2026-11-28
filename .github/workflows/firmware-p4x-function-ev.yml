@@ -41,15 +41,18 @@ jobs:
 
       - name: Package flashable firmware
         shell: bash
+        working-directory: build/ESP32_P4X_FUNCTION_EV_BOARD/idf5.5
         run: |
           set -euo pipefail
-          build_dir="build/ESP32_P4X_FUNCTION_EV_BOARD/idf5.5"
-          test -f "$build_dir/flash_args"
+          test -f flash_args
           revision="${GITHUB_SHA:0:7}"
+          image="esp-vision-ESP32_P4X_FUNCTION_EV_BOARD-${revision}.bin"
+          app_image="esp-vision-ESP32_P4X_FUNCTION_EV_BOARD-${revision}-app.bin"
           python -m esptool --chip esp32p4 merge_bin \
-            --output "esp-vision-ESP32_P4X_FUNCTION_EV_BOARD-${revision}.bin" \
-            "@${build_dir}/flash_args"
-          sha256sum "esp-vision-ESP32_P4X_FUNCTION_EV_BOARD-${revision}.bin"
+            --output "${GITHUB_WORKSPACE}/${image}" \
+            "@flash_args"
+          cp esp-vision.bin "${GITHUB_WORKSPACE}/${app_image}"
+          sha256sum "${GITHUB_WORKSPACE}/${image}" "${GITHUB_WORKSPACE}/${app_image}"
 
       - name: Upload firmware and build metadata
         uses: actions/upload-artifact@v4

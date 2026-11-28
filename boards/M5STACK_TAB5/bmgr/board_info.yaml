@@ -4,6 +4,6 @@
 
 board: m5stack_tab5
 chip: esp32p4
-version: 0.1.0
+version: 1.0.0
 description: "M5Stack Tab5"
 manufacturer: "M5STACK"

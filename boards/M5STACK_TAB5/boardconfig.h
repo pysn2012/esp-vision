@@ -23,8 +23,10 @@
 #define ESP_VISION_JPEG_QUALITY_HIGH                (60)
 #define ESP_VISION_JPEG_QUALITY_THRESHOLD           (320 * 240 * 2)
 
-#define ESP_VISION_LCD_WIDTH                        (0)
-#define ESP_VISION_LCD_HEIGHT                       (0)
+#define ESP_VISION_LCD_WIDTH                        (1280)
+#define ESP_VISION_LCD_HEIGHT                       (720)
+#define ESP_VISION_LCD_PHYSICAL_WIDTH               (720)
+#define ESP_VISION_LCD_PHYSICAL_HEIGHT              (1280)
 
 #define ESP_VISION_ENABLE_BACKGROUND_NETWORK       (0)
 #define ESP_VISION_WIFI_DEFAULT_SSID                ""

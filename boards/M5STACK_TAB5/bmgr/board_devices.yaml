@@ -3,4 +3,63 @@
 # SPDX-License-Identifier: Apache-2.0
 
 version: 1.0.0
-devices: []
+devices:
+  - name: gpio_expander
+    type: gpio_expander
+    chip: pi4ioe5v6408
+    config:
+      max_pins: 8
+      output_io_mask: [4, 5, 6]
+      output_io_level_mask: [0, 0, 0]
+      io_pullup_list: [4]
+    peripherals:
+      - name: i2c_master
+        i2c_addr: [0x86]
+
+  - name: display_lcd
+    type: display_lcd
+    sub_type: dsi
+    chip: st7123
+    depends_on: gpio_expander
+    config:
+      need_reset: false
+      reset_gpio_num: -1
+      rgb_ele_order: LCD_RGB_ELEMENT_ORDER_RGB
+      data_endian: LCD_RGB_DATA_ENDIAN_LITTLE
+      bits_per_pixel: 16
+      reset_active_high: 0
+      dbi_config:
+        virtual_channel: 0
+        lcd_cmd_bits: 8
+        lcd_param_bits: 8
+      dpi_config:
+        virtual_channel: 0
+        dpi_clk_src: MIPI_DSI_DPI_CLK_SRC_DEFAULT
+        dpi_clock_freq_mhz: 70
+        pixel_format: LCD_COLOR_PIXEL_FORMAT_RGB565
+        in_color_format: LCD_COLOR_FMT_RGB565
+        out_color_format: LCD_COLOR_FMT_RGB565
+        num_fbs: 1
+        flags:
+          use_dma2d: false
+          disable_lp: false
+        video_timing:
+          h_size: 720
+          v_size: 1280
+          hsync_back_porch: 40
+          hsync_pulse_width: 2
+          hsync_front_porch: 40
+          vsync_back_porch: 8
+          vsync_pulse_width: 2
+          vsync_front_porch: 220
+    peripherals:
+      - name: ldo_mipi
+      - name: dsi_display
+
+  - name: lcd_brightness
+    type: ledc_ctrl
+    version: default
+    config:
+      default_percent: 0
+    peripherals:
+      - name: ledc_backlight

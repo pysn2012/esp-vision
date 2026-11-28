@@ -3,4 +3,39 @@
 # SPDX-License-Identifier: Apache-2.0
 
 version: 1.0.0
-peripherals: []
+peripherals:
+  - name: i2c_master
+    type: i2c
+    role: master
+    config:
+      port: 0
+      pins:
+        sda: 31
+        scl: 32
+
+  - name: ldo_mipi
+    type: ldo
+    config:
+      chan_id: 3
+      voltage_mv: 2500
+      adjustable: 1
+      owned_by_hw: 0
+
+  - name: dsi_display
+    type: dsi
+    config:
+      bus_id: 0
+      data_lanes: 2
+      phy_clk_src: 0
+      lane_bit_rate_mbps: 965
+
+  - name: ledc_backlight
+    type: ledc
+    config:
+      gpio_num: 22
+      speed_mode: LEDC_LOW_SPEED_MODE
+      channel: LEDC_CHANNEL_1
+      timer_sel: LEDC_TIMER_0
+      freq_hz: 5000
+      duty_resolution: LEDC_TIMER_10_BIT
+      duty: 0

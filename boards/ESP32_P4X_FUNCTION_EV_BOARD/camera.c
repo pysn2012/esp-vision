@@ -24,6 +24,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_private/esp_cache_private.h"
+#include "freertos/semphr.h"
 #include "linux/videodev2.h"
 #include "sys/mman.h"
 
@@ -481,6 +482,18 @@ esp_err_t esp_vision_camera_init(void)
                             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+
+    void *heap_probe = heap_caps_calloc(1, 1024, MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
+    ESP_LOGE(TAG, "camera heap probe: ptr=%p", heap_probe);
+    if (heap_probe) {
+        heap_caps_free(heap_probe);
+    }
+
+    SemaphoreHandle_t mutex_probe = xSemaphoreCreateMutex();
+    ESP_LOGE(TAG, "camera mutex probe: handle=%p", (void *)mutex_probe);
+    if (mutex_probe) {
+        vSemaphoreDelete(mutex_probe);
+    }
 
     ret = esp_vision_camera_video_init();
     if (ret != ESP_OK) {

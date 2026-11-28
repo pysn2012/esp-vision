@@ -44,6 +44,7 @@ jobs:
         working-directory: build/ESP32_P4X_FUNCTION_EV_BOARD/idf5.5
         run: |
           set -euo pipefail
+          . /opt/esp/idf/export.sh
           test -f flash_args
           revision="${GITHUB_SHA:0:7}"
           image="esp-vision-ESP32_P4X_FUNCTION_EV_BOARD-${revision}.bin"

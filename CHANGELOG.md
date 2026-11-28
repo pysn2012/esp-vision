@@ -18,7 +18,7 @@ All notable changes to ESP-VISION are recorded here. The format follows [Keep a 
 ### Fixed
 
 - Log internal and PSRAM heap capacity around ESP32-P4X Function EV camera initialization to diagnose CSI device creation failures.
-- Package merged and application-only P4X Function EV diagnostic firmware in GitHub Actions with the IDF toolchain environment, build directory and Actions commit SHA.
+- Collect P4X Function EV diagnostic firmware, bootloader, partition table and build metadata in a dedicated GitHub Actions artifact directory.
 - Generate the UVC idle logo as a color MJPEG frame so hosts can start decoding color before the first camera frame.
 - Backport TinyUSB #4234 to serialize DWC2 transmit FIFO writes and flushes across cores and keep CDC responsive during UVC streaming.
 - Select the P4 software JPEG fallback when the default internal DMA heap cannot hold the hardware encoder's first descriptor.

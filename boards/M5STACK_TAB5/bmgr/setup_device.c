@@ -12,6 +12,7 @@
 #include "esp_err.h"
 #include "esp_io_expander.h"
 #include "esp_io_expander_pi4ioe5v6408.h"
+#include "esp_lcd_panel_interface.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_st7123.h"
 #include "esp_log.h"
@@ -24,6 +25,7 @@
 #include "dev_display_lcd.h"
 #include "esp_board_manager.h"
 #include "esp_board_manager_defs.h"
+#include "esp_board_manager_includes.h"
 #include "lcd_init_st7121.h"
 #include "lcd_init_st7123.h"
 
@@ -264,10 +266,10 @@ esp_err_t lcd_dsi_panel_factory_entry_t(esp_lcd_dsi_bus_handle_t dsi_handle,
     }
 
     st7123_vendor_config_t vendor_config = {
-        .init_cmds = is_st7121 ? lcd_init_st7121 : lcd_init_st7123,
+        .init_cmds = is_st7121 ? disp_init_data_st7121 : disp_init_data_st7123,
         .init_cmds_size = is_st7121 ?
-                          sizeof(lcd_init_st7121) / sizeof(lcd_init_st7121[0]) :
-                          sizeof(lcd_init_st7123) / sizeof(lcd_init_st7123[0]),
+                          sizeof(disp_init_data_st7121) / sizeof(disp_init_data_st7121[0]) :
+                          sizeof(disp_init_data_st7123) / sizeof(disp_init_data_st7123[0]),
         .mipi_config = {
             .dsi_bus = dsi_handle,
             .dpi_config = &dpi_config,

@@ -11,6 +11,8 @@
 
 #include <fcntl.h>
 #include <inttypes.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
@@ -24,6 +26,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_private/esp_cache_private.h"
+#include "esp_vfs.h"
 #include "freertos/semphr.h"
 #include "linux/videodev2.h"
 #include "sys/mman.h"
@@ -484,15 +487,32 @@ esp_err_t esp_vision_camera_init(void)
                             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
 
     void *heap_probe = heap_caps_calloc(1, 1024, MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
-    ESP_LOGE(TAG, "camera heap probe: ptr=%p", heap_probe);
+    ESP_LOGE(TAG, "camera heap probe: %s", heap_probe ? "ok" : "failed");
     if (heap_probe) {
         heap_caps_free(heap_probe);
     }
 
     SemaphoreHandle_t mutex_probe = xSemaphoreCreateMutex();
-    ESP_LOGE(TAG, "camera mutex probe: handle=%p", (void *)mutex_probe);
+    ESP_LOGE(TAG, "camera mutex probe: %s", mutex_probe ? "ok" : "failed");
     if (mutex_probe) {
         vSemaphoreDelete(mutex_probe);
+    }
+
+    char *vfs_path_probe = NULL;
+    int vfs_path_len = asprintf(&vfs_path_probe, "/dev/%s", "p4xprobe");
+    ESP_LOGE(TAG, "camera asprintf probe: %d", vfs_path_len);
+    if (vfs_path_len >= 0) {
+        free(vfs_path_probe);
+    }
+
+    esp_vfs_dump_registered_paths(stderr);
+    const esp_vfs_t vfs_probe = {
+        .flags = ESP_VFS_FLAG_CONTEXT_PTR,
+    };
+    esp_err_t vfs_ret = esp_vfs_register("/dev/p4xprobe", &vfs_probe, NULL);
+    ESP_LOGE(TAG, "camera VFS probe: %s", esp_err_to_name(vfs_ret));
+    if (vfs_ret == ESP_OK) {
+        esp_vfs_unregister("/dev/p4xprobe");
     }
 
     ret = esp_vision_camera_video_init();

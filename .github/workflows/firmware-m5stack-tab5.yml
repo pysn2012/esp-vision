@@ -71,7 +71,7 @@ jobs:
           cp flasher_args.json "${ARTIFACTS_DIR}/${output}-flasher_args.json"
           cp project_description.json "${ARTIFACTS_DIR}/${output}-project_description.json"
           cp sdkconfig "${ARTIFACTS_DIR}/${output}-sdkconfig"
-          cp "${{ github.workspace }}/build.log" "${ARTIFACTS_DIR}/${output}-build.log"
+          cp "${GITHUB_WORKSPACE}/build.log" "${ARTIFACTS_DIR}/${output}-build.log"
           (cd "${ARTIFACTS_DIR}" && sha256sum ./*.bin ./*.json ./*-sdkconfig ./*-build.log > SHA256SUMS)
           ls -lh "${ARTIFACTS_DIR}"
 

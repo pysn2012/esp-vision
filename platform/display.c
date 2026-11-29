@@ -481,7 +481,13 @@ esp_err_t esp_vision_display_write(const image_t *img, const esp_vision_display_
         .data = (uint8_t *)s_display.framebuffer,
     };
 
-    memset(dst_img.data, 0, dst_img.size);
+    bool full_opaque_draw = (x <= 0) && (y <= 0) &&
+                            ((float)roi->w * x_scale >= (float)s_display.width) &&
+                            ((float)roi->h * y_scale >= (float)s_display.height) &&
+                            ((img->pixfmt == PIXFORMAT_RGB565) || (img->pixfmt == PIXFORMAT_GRAYSCALE));
+    if (!full_opaque_draw) {
+        memset(dst_img.data, 0, dst_img.size);
+    }
     imlib_draw_image(&dst_img,
                      (image_t *)img,
                      x,

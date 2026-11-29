@@ -88,8 +88,8 @@ typedef struct {
 static const char *TAG = "esp_vision_camera";
 static esp_vision_camera_context_t s_camera = {
     .fd = -1,
-    .width = ESP_VISION_CAMERA_PPA_OUTPUT_QVGA_WIDTH,
-    .height = ESP_VISION_CAMERA_PPA_OUTPUT_QVGA_HEIGHT,
+    .width = ESP_VISION_CAMERA_PPA_OUTPUT_HD_WIDTH,
+    .height = ESP_VISION_CAMERA_PPA_OUTPUT_HD_HEIGHT,
     .output_pixfmt = PIXFORMAT_RGB565,
 };
 
@@ -257,6 +257,10 @@ esp_err_t esp_vision_camera_get_framesize_dimensions(esp_vision_camera_framesize
     case ESP_VISION_CAMERA_FRAMESIZE_VGA:
         *width = ESP_VISION_CAMERA_PPA_OUTPUT_VGA_WIDTH;
         *height = ESP_VISION_CAMERA_PPA_OUTPUT_VGA_HEIGHT;
+        return ESP_OK;
+    case ESP_VISION_CAMERA_FRAMESIZE_HD:
+        *width = ESP_VISION_CAMERA_PPA_OUTPUT_HD_WIDTH;
+        *height = ESP_VISION_CAMERA_PPA_OUTPUT_HD_HEIGHT;
         return ESP_OK;
     default:
         return ESP_ERR_NOT_SUPPORTED;
@@ -964,10 +968,6 @@ esp_err_t esp_vision_camera_capture_into(uint8_t *pixels, size_t pixels_size)
     ppa_config.mirror_x = s_camera.hmirror;
     ppa_config.mirror_y = s_camera.vflip;
     ppa_config.mode = PPA_TRANS_MODE_BLOCKING;
-
-    esp_cache_msync(s_camera.ppa_out_buf,
-                    s_camera.ppa_out_size,
-                    ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_INVALIDATE);
 
     ret = ppa_do_scale_rotate_mirror(s_camera.ppa_handle, &ppa_config);
     if (ret != ESP_OK) {

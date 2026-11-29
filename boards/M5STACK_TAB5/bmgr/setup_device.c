@@ -143,20 +143,6 @@ static esp_err_t tab5_lcd_draw_bitmap(esp_lcd_panel_t *panel,
         return ESP_ERR_INVALID_ARG;
     }
 
-    size_t input_size = (size_t)(x_end - x_start) * (y_end - y_start) * sizeof(uint16_t);
-    esp_err_t ret = esp_cache_msync((void *)color_data, input_size,
-                                    ESP_CACHE_MSYNC_FLAG_DIR_C2M |
-                                    ESP_CACHE_MSYNC_FLAG_UNALIGNED);
-    if (ret != ESP_OK) {
-        return ret;
-    }
-    ret = esp_cache_msync(s_panel_fb, s_panel_fb_size,
-                          ESP_CACHE_MSYNC_FLAG_DIR_C2M |
-                          ESP_CACHE_MSYNC_FLAG_INVALIDATE);
-    if (ret != ESP_OK) {
-        return ret;
-    }
-
     ppa_srm_oper_config_t operation = {
         .in = {
             .buffer = color_data,
@@ -182,7 +168,7 @@ static esp_err_t tab5_lcd_draw_bitmap(esp_lcd_panel_t *panel,
         .scale_y = 1.0f,
         .mode = PPA_TRANS_MODE_BLOCKING,
     };
-    ret = ppa_do_scale_rotate_mirror(s_ppa_client, &operation);
+    esp_err_t ret = ppa_do_scale_rotate_mirror(s_ppa_client, &operation);
     if (ret != ESP_OK) {
         return ret;
     }

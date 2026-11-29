@@ -11,7 +11,7 @@ All notable changes to ESP-VISION are recorded here. The format follows [Keep a 
 - Add M5Stack Tab5 SC2356 CSI capture through the SC202CS-compatible driver, including PI4IOE power sequencing, shared MIPI LDO ownership, 24 MHz XCLK, snapshots and a 100-frame self-test.
 - Add M5Stack Tab5 QVGA RGB565 camera-to-LCD live preview with 1280x720 landscape output, periodic FPS/free-heap reporting and exception-safe camera/display cleanup.
 - Add M5Stack Tab5 v0.4.1 camera initialization stage diagnostics and preserve the original failure before cleanup.
-- Add a Tab5-specific SC202CS IPA configuration that keeps automatic white balance while avoiding ISP CCM coefficients outside the hardware range.
+- Add a Tab5-specific SC202CS IPA configuration that preserves the upstream color calibration and automatic white balance.
 - Fix M5Stack Tab5 v0.4.2 camera startup on ESP32-P4 v1.x by keeping CSI in same-format passthrough after ISP processing.
 - Keep the shared Tab5 PI4IOE expander referenced for the board lifetime so camera shutdown does not conflict with LCD teardown.
 - Release Knowledge MCP 0.3.0 with the archived firmware 2026.11.14 snapshot and advance the explicit latest firmware pointer. Preserve all three historical snapshots and exact-version queries for the already published Plugin 0.2.0.
@@ -25,6 +25,7 @@ All notable changes to ESP-VISION are recorded here. The format follows [Keep a 
 
 ### Fixed
 
+- Clamp the final M5Stack Tab5 ISP CCM coefficients after white-balance scaling while retaining the SC202CS calibration, and correct the LCD landscape rotation direction.
 - Compile the M5Stack Tab5 LCD factory with the IDF 5.5 panel interface, Board Manager peripheral declarations and ST712x initialization array names.
 - Preserve M5Stack Tab5 camera teardown errors and expander ownership when CSI shutdown or power rollback fails.
 - Package the current M5Stack Tab5 default main.py and README with each firmware artifact so upgrades do not reuse an older on-device self-test.

@@ -211,6 +211,56 @@ if(TARGET idf::espressif__esp_video)
         # P4 v1.x cannot convert RAW8 to RGB565 in CSI. Use the ISP output as
         # the CSI input so the controller stays in same-format passthrough.
         target_compile_definitions(${esp_video_lib} PUBLIC ESP_VIDEO_CSI_DEVICE_CONV_FORMAT=1)
+
+        # Clamp after white-balance scaling so the calibrated CCM remains usable
+        # without exceeding the P4 ISP's coefficient range.
+        idf_component_get_property(esp_video_dir espressif__esp_video COMPONENT_DIR)
+        set(esp_video_isp_original "${esp_video_dir}/src/device/esp_video_isp_device.c")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${esp_video_isp_original}")
+        file(READ "${esp_video_isp_original}" esp_video_isp_source)
+        set(tab5_ccm_anchor [=[            if (isp_video->blue_balance_enable) {
+                ccm_config->matrix[i][2] *= isp_video->blue_balance_gain;
+            }
+        }
+    } else {]=])
+        set(tab5_ccm_clamped [=[            if (isp_video->blue_balance_enable) {
+                ccm_config->matrix[i][2] *= isp_video->blue_balance_gain;
+            }
+        }
+        for (int i = 0; i < ISP_CCM_DIMENSION; i++) {
+            for (int j = 0; j < ISP_CCM_DIMENSION; j++) {
+                if (ccm_config->matrix[i][j] > 3.999f) {
+                    ccm_config->matrix[i][j] = 3.999f;
+                } else if (ccm_config->matrix[i][j] < -3.999f) {
+                    ccm_config->matrix[i][j] = -3.999f;
+                }
+            }
+        }
+    } else {]=])
+        string(FIND "${esp_video_isp_source}" "${tab5_ccm_anchor}" tab5_ccm_anchor_pos)
+        if(tab5_ccm_anchor_pos EQUAL -1)
+            message(FATAL_ERROR "Tab5 CCM adaptation anchor was not found in esp_video")
+        endif()
+        string(REPLACE "${tab5_ccm_anchor}" "${tab5_ccm_clamped}" esp_video_isp_source "${esp_video_isp_source}")
+        file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/esp_vision_tab5")
+        set(esp_video_isp_copy "${CMAKE_BINARY_DIR}/esp_vision_tab5/esp_video_isp_device.c")
+        file(WRITE "${esp_video_isp_copy}" "${esp_video_isp_source}")
+        get_target_property(esp_video_sources ${esp_video_lib} SOURCES)
+        set(esp_video_scoped_sources)
+        set(esp_video_replaced FALSE)
+        foreach(esp_video_file IN LISTS esp_video_sources)
+            if(esp_video_file STREQUAL esp_video_isp_original)
+                list(APPEND esp_video_scoped_sources "${esp_video_isp_copy}")
+                set(esp_video_replaced TRUE)
+            else()
+                list(APPEND esp_video_scoped_sources "${esp_video_file}")
+            endif()
+        endforeach()
+        if(NOT esp_video_replaced)
+            message(FATAL_ERROR "Tab5 CCM adaptation source was not present in esp_video")
+        endif()
+        set_property(TARGET ${esp_video_lib} PROPERTY SOURCES "${esp_video_scoped_sources}")
+        target_include_directories(${esp_video_lib} PRIVATE "${esp_video_dir}/src/device")
     endif()
 endif()
 

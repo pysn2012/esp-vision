@@ -25,7 +25,7 @@ All notable changes to ESP-VISION are recorded here. The format follows [Keep a 
 
 ### Fixed
 
-- Clamp the final M5Stack Tab5 ISP CCM coefficients after white-balance scaling while retaining the SC202CS calibration, and correct the LCD landscape rotation direction.
+- Preserve M5Stack Tab5 color ratios by uniformly scaling the complete post-AWB ISP CCM when needed to respect hardware coefficient limits, crop the QVGA preview to 16:9 for full-screen 1280x720 output, and correct the LCD landscape rotation direction.
 - Compile the M5Stack Tab5 LCD factory with the IDF 5.5 panel interface, Board Manager peripheral declarations and ST712x initialization array names.
 - Preserve M5Stack Tab5 camera teardown errors and expander ownership when CSI shutdown or power rollback fails.
 - Package the current M5Stack Tab5 default main.py and README with each firmware artifact so upgrades do not reuse an older on-device self-test.

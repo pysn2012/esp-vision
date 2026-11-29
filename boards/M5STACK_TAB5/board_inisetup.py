@@ -8,7 +8,7 @@ import gc
 import sensor
 import time
 
-print("ESP-VISION M5STACK_TAB5 ready (v0.4.4)")
+print("ESP-VISION M5STACK_TAB5 ready (v0.4.5)")
 
 lcd = None
 frame_count = 0
@@ -29,7 +29,7 @@ try:
 
     while True:
         img = sensor.snapshot()
-        lcd.write(img)
+        lcd.write(img, roi=(0, 30, 320, 180), fit=True)
         frame_count += 1
         if frame_count >= 300:
             elapsed_us = time.ticks_diff(time.ticks_us(), started)
@@ -51,10 +51,11 @@ finally:
 """
 
 README_TXT = """\
-ESP-VISION M5Stack Tab5 v0.4.4
+ESP-VISION M5Stack Tab5 v0.4.5
 
 The default main.py previews the SC2356 camera on the ST7121/ST7123 LCD at
-1280x720 landscape. It uses QVGA RGB565 frames and reports preview FPS and free
+1280x720 landscape. It crops QVGA RGB565 frames to 16:9 before fitting, so the
+preview fills the screen without distortion, and reports preview FPS and free
 heap every 300 frames. Press Ctrl-C to stop; camera and LCD cleanup run in the
 finally block. Touch, microSD and the ESP32-C6 remain outside this scope.
 Edit main.py to run your Python vision script.

@@ -25,6 +25,7 @@ All notable changes to ESP-VISION are recorded here. The format follows [Keep a 
 
 ### Fixed
 
+- Use gray-world AWB and an identity CCM for M5Stack Tab5 SC2356 preview, enable runtime IPA/ISP inspection, and retain the 16:9 full-screen preview and P4 v1.x CSI passthrough.
 - Preserve M5Stack Tab5 color ratios by uniformly scaling the complete post-AWB ISP CCM when needed to respect hardware coefficient limits, crop the QVGA preview to 16:9 for full-screen 1280x720 output, and correct the LCD landscape rotation direction.
 - Compile the M5Stack Tab5 LCD factory with the IDF 5.5 panel interface, Board Manager peripheral declarations and ST712x initialization array names.
 - Preserve M5Stack Tab5 camera teardown errors and expander ownership when CSI shutdown or power rollback fails.

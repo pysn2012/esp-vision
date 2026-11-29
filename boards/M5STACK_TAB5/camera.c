@@ -146,6 +146,7 @@ static esp_err_t tab5_camera_power_init(void)
                                               (void **)&expander_handle);
     if ((ret != ESP_OK) || (expander_handle == NULL) || (*expander_handle == NULL)) {
         ret = (ret == ESP_OK) ? ESP_ERR_INVALID_STATE : ret;
+        ESP_LOGE(TAG, "camera power expander handle unavailable: %s", esp_err_to_name(ret));
         goto fail;
     }
 
@@ -188,7 +189,9 @@ static esp_err_t tab5_camera_power_deinit(void)
     esp_err_t ret = esp_board_manager_get_device_handle(ESP_BOARD_DEVICE_NAME_GPIO_EXPANDER,
                                                         (void **)&expander_handle);
     if ((ret != ESP_OK) || (expander_handle == NULL) || (*expander_handle == NULL)) {
-        return (ret == ESP_OK) ? ESP_ERR_INVALID_STATE : ret;
+        ret = (ret == ESP_OK) ? ESP_ERR_INVALID_STATE : ret;
+        ESP_LOGE(TAG, "camera power expander handle lost during shutdown: %s", esp_err_to_name(ret));
+        return ret;
     }
     if (s_camera.power_enabled) {
         ret = esp_io_expander_set_level(*expander_handle, 1U << TAB5_CAMERA_ENABLE_PIN, 0);
@@ -302,9 +305,11 @@ static void esp_vision_camera_release_ppa(void)
 
 static esp_err_t esp_vision_camera_video_init(void)
 {
+    ESP_LOGI(TAG, "camera init: enabling camera power");
     esp_err_t ret = tab5_camera_power_init();
     ESP_RETURN_ON_ERROR(ret, TAG, "failed to enable camera power");
 
+    ESP_LOGI(TAG, "camera init: starting CSI driver through Board Manager");
     ret = esp_board_device_set_ops(ESP_BOARD_DEVICE_NAME_CAMERA,
                                    tab5_camera_device_init,
                                    tab5_camera_device_deinit);
@@ -312,7 +317,7 @@ static esp_err_t esp_vision_camera_video_init(void)
         ret = esp_board_manager_init_device_by_name(ESP_BOARD_DEVICE_NAME_CAMERA);
     }
     if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "board manager failed to initialize camera");
+        ESP_LOGE(TAG, "board manager failed to initialize camera: %s", esp_err_to_name(ret));
         esp_err_t power_ret = tab5_camera_power_deinit();
         if (power_ret != ESP_OK) {
             s_camera.teardown_failed = true;
@@ -326,10 +331,13 @@ static esp_err_t esp_vision_camera_video_init(void)
     ret = esp_board_manager_get_device_handle(ESP_BOARD_DEVICE_NAME_CAMERA,
                                               (void **)&camera);
     if ((ret != ESP_OK) || (camera == NULL) || (camera->dev_path == NULL)) {
-        return (ret == ESP_OK) ? ESP_ERR_INVALID_STATE : ret;
+        ret = (ret == ESP_OK) ? ESP_ERR_INVALID_STATE : ret;
+        ESP_LOGE(TAG, "camera device handle unavailable after init: %s", esp_err_to_name(ret));
+        return ret;
     }
 
     s_camera.device_path = camera->dev_path;
+    ESP_LOGI(TAG, "camera init: CSI driver ready at %s", s_camera.device_path);
 #if ESP_VISION_ENABLE_CAMERA_IPA_CONTROL
     s_camera.isp_device_path = camera->meta_path;
 #endif
@@ -611,6 +619,7 @@ static esp_err_t esp_vision_camera_cleanup(void)
     }
     ret = tab5_camera_power_deinit();
     if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "failed to disable camera power: %s", esp_err_to_name(ret));
         s_camera.teardown_failed = true;
         return ret;
     }
@@ -639,31 +648,43 @@ esp_err_t esp_vision_camera_init(void)
         esp_vision_camera_set_defaults();
     }
 
+    const char *stage = "power and CSI driver";
+    ESP_LOGI(TAG, "camera init stage: %s", stage);
     ret = esp_vision_camera_video_init();
     if (ret != ESP_OK) {
         goto fail;
     }
 
+    stage = "open V4L2 device";
+    ESP_LOGI(TAG, "camera init stage: %s", stage);
     ret = esp_vision_camera_open_device();
     if (ret != ESP_OK) {
         goto fail;
     }
 
+    stage = "set input format";
+    ESP_LOGI(TAG, "camera init stage: %s", stage);
     ret = esp_vision_camera_set_input_format();
     if (ret != ESP_OK) {
         goto fail;
     }
 
+    stage = "initialize PPA";
+    ESP_LOGI(TAG, "camera init stage: %s", stage);
     ret = esp_vision_camera_init_ppa();
     if (ret != ESP_OK) {
         goto fail;
     }
 
+    stage = "allocate V4L2 buffers";
+    ESP_LOGI(TAG, "camera init stage: %s", stage);
     ret = esp_vision_camera_init_buffers();
     if (ret != ESP_OK) {
         goto fail;
     }
 
+    stage = "start video stream";
+    ESP_LOGI(TAG, "camera init stage: %s", stage);
     ret = esp_vision_camera_start_stream();
     if (ret != ESP_OK) {
         goto fail;
@@ -688,10 +709,11 @@ esp_err_t esp_vision_camera_init(void)
     return ESP_OK;
 
 fail: {
+        ESP_LOGE(TAG, "camera init failed during %s: %s", stage, esp_err_to_name(ret));
         esp_err_t cleanup_ret = esp_vision_camera_cleanup();
         if (cleanup_ret != ESP_OK) {
-            ESP_LOGE(TAG, "camera start failed (%s), cleanup pending (%s)",
-                     esp_err_to_name(ret), esp_err_to_name(cleanup_ret));
+            ESP_LOGE(TAG, "camera cleanup after %s failure also failed: %s",
+                     stage, esp_err_to_name(cleanup_ret));
             return cleanup_ret;
         }
     }

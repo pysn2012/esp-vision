@@ -8,7 +8,7 @@ import gc
 import sensor
 import time
 
-print("ESP-VISION M5STACK_TAB5 ready (v0.4.2)")
+print("ESP-VISION M5STACK_TAB5 ready (v0.4.3)")
 
 lcd = None
 frame_count = 0
@@ -51,7 +51,7 @@ finally:
 """
 
 README_TXT = """\
-ESP-VISION M5Stack Tab5 v0.4.2
+ESP-VISION M5Stack Tab5 v0.4.3
 
 The default main.py previews the SC2356 camera on the ST7121/ST7123 LCD at
 1280x720 landscape. It uses QVGA RGB565 frames and reports preview FPS and free

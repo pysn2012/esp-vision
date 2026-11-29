@@ -11,6 +11,7 @@ All notable changes to ESP-VISION are recorded here. The format follows [Keep a 
 - Add M5Stack Tab5 SC2356 CSI capture through the SC202CS-compatible driver, including PI4IOE power sequencing, shared MIPI LDO ownership, 24 MHz XCLK, snapshots and a 100-frame self-test.
 - Add M5Stack Tab5 QVGA RGB565 camera-to-LCD live preview with 1280x720 landscape output, periodic FPS/free-heap reporting and exception-safe camera/display cleanup.
 - Add M5Stack Tab5 v0.4.1 camera initialization stage diagnostics and preserve the original failure before cleanup.
+- Add a Tab5-specific SC202CS IPA configuration that keeps automatic white balance while avoiding ISP CCM coefficients outside the hardware range.
 - Fix M5Stack Tab5 v0.4.2 camera startup on ESP32-P4 v1.x by keeping CSI in same-format passthrough after ISP processing.
 - Keep the shared Tab5 PI4IOE expander referenced for the board lifetime so camera shutdown does not conflict with LCD teardown.
 - Release Knowledge MCP 0.3.0 with the archived firmware 2026.11.14 snapshot and advance the explicit latest firmware pointer. Preserve all three historical snapshots and exact-version queries for the already published Plugin 0.2.0.

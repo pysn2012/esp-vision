@@ -137,51 +137,42 @@ static esp_err_t tab5_camera_power_init(void)
         return ESP_OK;
     }
 
-    esp_err_t ret = esp_board_manager_init_device_by_name(ESP_BOARD_DEVICE_NAME_GPIO_EXPANDER);
-    ESP_RETURN_ON_ERROR(ret, TAG, "failed to initialize camera power expander");
-    s_camera.expander_referenced = true;
+    if (!s_camera.expander_referenced) {
+        esp_err_t ret = esp_board_manager_init_device_by_name(ESP_BOARD_DEVICE_NAME_GPIO_EXPANDER);
+        ESP_RETURN_ON_ERROR(ret, TAG, "failed to initialize camera power expander");
+        s_camera.expander_referenced = true;
+    }
 
     esp_io_expander_handle_t *expander_handle = NULL;
-    ret = esp_board_manager_get_device_handle(ESP_BOARD_DEVICE_NAME_GPIO_EXPANDER,
-                                              (void **)&expander_handle);
+    esp_err_t ret = esp_board_manager_get_device_handle(ESP_BOARD_DEVICE_NAME_GPIO_EXPANDER,
+                                                         (void **)&expander_handle);
     if ((ret != ESP_OK) || (expander_handle == NULL) || (*expander_handle == NULL)) {
         ret = (ret == ESP_OK) ? ESP_ERR_INVALID_STATE : ret;
         ESP_LOGE(TAG, "camera power expander handle unavailable: %s", esp_err_to_name(ret));
-        goto fail;
+        return ret;
     }
 
     ret = esp_io_expander_set_output_mode(*expander_handle, 1U << TAB5_CAMERA_ENABLE_PIN,
                                           IO_EXPANDER_OUTPUT_MODE_PUSH_PULL);
     if (ret != ESP_OK) {
-        goto fail;
+        return ret;
     }
     ret = esp_io_expander_set_dir(*expander_handle, 1U << TAB5_CAMERA_ENABLE_PIN, IO_EXPANDER_OUTPUT);
     if (ret != ESP_OK) {
-        goto fail;
+        return ret;
     }
     ret = esp_io_expander_set_level(*expander_handle, 1U << TAB5_CAMERA_ENABLE_PIN, 1);
     if (ret != ESP_OK) {
-        goto fail;
+        return ret;
     }
     vTaskDelay(pdMS_TO_TICKS(100));
     s_camera.power_enabled = true;
     return ESP_OK;
-
-fail:
-    if (s_camera.expander_referenced) {
-        esp_err_t deinit_ret = esp_board_manager_deinit_device_by_name(ESP_BOARD_DEVICE_NAME_GPIO_EXPANDER);
-        if (deinit_ret != ESP_OK) {
-            s_camera.teardown_failed = true;
-            return deinit_ret;
-        }
-        s_camera.expander_referenced = false;
-    }
-    return ret;
 }
 
 static esp_err_t tab5_camera_power_deinit(void)
 {
-    if (!s_camera.power_enabled && !s_camera.expander_referenced) {
+    if (!s_camera.power_enabled) {
         return ESP_OK;
     }
 
@@ -193,20 +184,13 @@ static esp_err_t tab5_camera_power_deinit(void)
         ESP_LOGE(TAG, "camera power expander handle lost during shutdown: %s", esp_err_to_name(ret));
         return ret;
     }
-    if (s_camera.power_enabled) {
-        ret = esp_io_expander_set_level(*expander_handle, 1U << TAB5_CAMERA_ENABLE_PIN, 0);
-        if (ret != ESP_OK) {
-            return ret;
-        }
-        s_camera.power_enabled = false;
+    ret = esp_io_expander_set_level(*expander_handle, 1U << TAB5_CAMERA_ENABLE_PIN, 0);
+    if (ret != ESP_OK) {
+        return ret;
     }
-    if (s_camera.expander_referenced) {
-        ret = esp_board_manager_deinit_device_by_name(ESP_BOARD_DEVICE_NAME_GPIO_EXPANDER);
-        if (ret != ESP_OK) {
-            return ret;
-        }
-        s_camera.expander_referenced = false;
-    }
+    s_camera.power_enabled = false;
+    // The expander is shared with the LCD and remains referenced for the
+    // board lifetime; releasing it here would be rejected while LCD is active.
     return ESP_OK;
 }
 

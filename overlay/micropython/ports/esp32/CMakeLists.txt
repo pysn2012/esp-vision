@@ -206,6 +206,12 @@ if(TARGET idf::espressif__esp_video)
             target_compile_definitions(${esp_video_lib} PUBLIC ESP_VIDEO_CSI_DEVICE_CONV_FORMAT=1)
         endif()
     endif()
+
+    if(MICROPY_BOARD STREQUAL "M5STACK_TAB5" AND CONFIG_ESP32P4_REV_MIN_FULL LESS 300)
+        # P4 v1.x cannot convert RAW8 to RGB565 in CSI. Use the ISP output as
+        # the CSI input so the controller stays in same-format passthrough.
+        target_compile_definitions(${esp_video_lib} PUBLIC ESP_VIDEO_CSI_DEVICE_CONV_FORMAT=1)
+    endif()
 endif()
 
 if(TARGET idf::espressif__esp-tflite-micro)

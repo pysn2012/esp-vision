@@ -975,6 +975,30 @@ esp_err_t esp_vision_camera_capture_into(uint8_t *pixels, size_t pixels_size)
     }
 
     esp_cache_msync(s_camera.ppa_out_buf, s_camera.ppa_out_size, ESP_CACHE_MSYNC_FLAG_DIR_M2C);
+
+    /* The PPA SRM engine quantizes the scale factor to 1/16 fixed-point
+     * steps and writes only floor(block_h * scale_y) output rows (the IDF
+     * driver rejects scales whose quantized block exceeds out.pic_h, so
+     * over-scaling and clipping is not an option). Subsampled framesizes
+     * therefore leave the tail of the output picture unwritten: scaling
+     * 720p to QVGA writes 720 * 5/16 = 225 of 240 rows, leaving a black
+     * bar at the bottom. Replicate the last written row over the missing
+     * tail so every output row contains valid pixels. Width ratios for
+     * the supported framesizes are exact powers of two, so columns are
+     * never affected. */
+    float scale_y = (float)s_camera.height / (float)s_camera.active_input_height;
+    uint32_t scale_y_frag = (uint32_t)(scale_y * 16.0f) & 15u;
+    uint32_t written_h = (uint32_t)scale_y * s_camera.active_input_height +
+                         scale_y_frag * s_camera.active_input_height / 16u;
+    if ((written_h > 0) && (written_h < s_camera.height)) {
+        size_t row_len = (size_t)s_camera.width * esp_vision_camera_bpp(s_camera.output_pixfmt);
+        const uint8_t *src = (const uint8_t *)s_camera.ppa_out_buf + (size_t)(written_h - 1) * row_len;
+        uint8_t *dst = (uint8_t *)s_camera.ppa_out_buf;
+        for (uint32_t y = written_h; y < s_camera.height; y++) {
+            memcpy(dst + (size_t)y * row_len, src, row_len);
+        }
+    }
+
     memcpy(pixels, s_camera.ppa_out_buf, expected_size);
 
 exit:

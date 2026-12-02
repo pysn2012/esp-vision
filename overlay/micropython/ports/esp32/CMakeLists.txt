@@ -251,8 +251,8 @@ if(TARGET idf::espressif__esp_video)
             }
         }
     }
-    if (max_abs > 1.999f) {
-        float scale = 1.999f / max_abs;
+    if (max_abs > 3.999f) {
+        float scale = 3.999f / max_abs;
         for (int i = 0; i < ISP_CCM_DIMENSION; i++) {
             for (int j = 0; j < ISP_CCM_DIMENSION; j++) {
                 ccm_config->matrix[i][j] *= scale;

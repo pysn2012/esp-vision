@@ -1,0 +1,103 @@
+# SPDX-FileCopyrightText: 2026 Espressif Systems (Shanghai) CO LTD
+#
+# SPDX-License-Identifier: Apache-2.0
+
+name: Firmware - UNIHIKER K10
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/k10
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ARTIFACTS_DIR: ${{ github.workspace }}/artifacts
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:v5.5.6
+      options: --user root
+    steps:
+      - name: Checkout firmware and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Build firmware
+        shell: bash
+        run: |
+          set -euo pipefail
+          . /opt/esp/idf/export.sh
+          real_ninja="$(command -v ninja)"
+          mkdir -p .ci-bin
+          printf '#!/bin/sh\nexec "%s" -j 2 "$@"\n' "$real_ninja" > .ci-bin/ninja
+          chmod +x .ci-bin/ninja
+          export PATH="$PWD/.ci-bin:$PATH"
+          idf.py --board UNIHIKER_K10 build 2>&1 | tee build.log
+
+      - name: Collect firmware artifacts
+        shell: bash
+        working-directory: build/UNIHIKER_K10/idf5.5
+        run: |
+          set -euo pipefail
+          test -f esp-vision.bin
+          test -f bootloader/bootloader.bin
+          test -f partition_table/partition-table.bin
+          test -f flasher_args.json
+          test -f project_description.json
+          test -f sdkconfig
+          grep -q '^CONFIG_IDF_TARGET_ESP32S3=y$' sdkconfig
+          grep -q '^CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y$' sdkconfig
+          grep -q '^CONFIG_PARTITION_TABLE_CUSTOM=y$' sdkconfig
+          grep -q '^CONFIG_SPIRAM=y$' sdkconfig
+          grep -q '^CONFIG_SPIRAM_MODE_OCT=y$' sdkconfig
+          grep -q '^CONFIG_GC2145_SUPPORT=y$' sdkconfig
+          grep -q '^CONFIG_USB_OTG_SUPPORTED=y$' sdkconfig
+          grep -q '^CONFIG_TINYUSB_CDC_ENABLED=y$' sdkconfig
+          if grep -q '^CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y$' sdkconfig; then
+            echo "Unexpected USB-Serial/JTAG console: OTG pins are used by TinyUSB" >&2
+            exit 1
+          fi
+          revision="${GITHUB_SHA:0:7}"
+          output="esp-vision-UNIHIKER_K10-${revision}"
+          mkdir -p "${ARTIFACTS_DIR}"
+          cp esp-vision.bin "${ARTIFACTS_DIR}/${output}-app.bin"
+          cp bootloader/bootloader.bin "${ARTIFACTS_DIR}/${output}-bootloader.bin"
+          cp partition_table/partition-table.bin "${ARTIFACTS_DIR}/${output}-partition-table.bin"
+          cp flasher_args.json "${ARTIFACTS_DIR}/${output}-flasher_args.json"
+          cp project_description.json "${ARTIFACTS_DIR}/${output}-project_description.json"
+          cp sdkconfig "${ARTIFACTS_DIR}/${output}-sdkconfig"
+          cp "${GITHUB_WORKSPACE}/build.log" "${ARTIFACTS_DIR}/${output}-build.log"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import runpy
+
+          workspace = Path(os.environ["GITHUB_WORKSPACE"])
+          artifacts = Path(os.environ["ARTIFACTS_DIR"])
+          revision = os.environ["GITHUB_SHA"][:7]
+          output = f"esp-vision-UNIHIKER_K10-{revision}"
+          defaults = runpy.run_path(str(workspace / "boards/UNIHIKER_K10/board_inisetup.py"))
+          (artifacts / f"{output}-main.py").write_text(defaults["MAIN_PY"], encoding="utf-8")
+          (artifacts / f"{output}-README.txt").write_text(defaults["README_TXT"], encoding="utf-8")
+          PY
+          (cd "${ARTIFACTS_DIR}" && sha256sum ./*.bin ./*.json ./*-sdkconfig ./*-build.log ./*-main.py ./*-README.txt > SHA256SUMS)
+          ls -lh "${ARTIFACTS_DIR}"
+
+      - name: Upload firmware and build metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: esp-vision-unihiker-k10
+          path: ${{ env.ARTIFACTS_DIR }}/*
+          if-no-files-found: error
+          retention-days: 14

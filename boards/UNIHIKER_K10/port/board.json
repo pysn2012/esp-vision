@@ -1,0 +1,17 @@
+{
+    "deploy": [
+        "../deploy.md"
+    ],
+    "docs": "",
+    "features": [
+        "WiFi",
+        "DVP",
+        "GC2145",
+        "ILI9341"
+    ],
+    "mcu": "esp32s3",
+    "product": "UNIHIKER K10",
+    "thumbnail": "",
+    "url": "https://www.unihiker.com/",
+    "vendor": "DFRobot"
+}

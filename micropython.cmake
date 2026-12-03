@@ -248,6 +248,12 @@ target_compile_definitions(usermod_esp_vision_platform INTERFACE
     CMSIS_MCU_H="cmsis_compiler.h"
     ESP_VISION_FIRMWARE_VERSION="${PROJECT_VER}"
     OMV_NO_GPL=1
+    # These sources are compiled as part of the main executable target, which
+    # does not inherit the ESP_PLATFORM definition that ESP-IDF adds to
+    # component targets. The Xtensa FreeRTOS port relies on it to select the
+    # IDF trace macros (traceISR_EXIT_TO_SCHEDULER), which TinyUSB's FreeRTOS
+    # OSAL expands outside ISR context when portYIELD_FROM_ISR() is used.
+    ESP_PLATFORM=1
 )
 
 if(ESP_VISION_ENABLE_IRISFW)

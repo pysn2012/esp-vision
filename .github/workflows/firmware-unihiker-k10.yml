@@ -56,14 +56,22 @@ jobs:
           test -f flasher_args.json
           test -f project_description.json
           test -f sdkconfig
-          grep -q '^CONFIG_IDF_TARGET_ESP32S3=y$' sdkconfig
-          grep -q '^CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y$' sdkconfig
-          grep -q '^CONFIG_PARTITION_TABLE_CUSTOM=y$' sdkconfig
-          grep -q '^CONFIG_SPIRAM=y$' sdkconfig
-          grep -q '^CONFIG_SPIRAM_MODE_OCT=y$' sdkconfig
-          grep -q '^CONFIG_GC2145_SUPPORT=y$' sdkconfig
-          grep -q '^CONFIG_USB_OTG_SUPPORTED=y$' sdkconfig
-          grep -q '^CONFIG_TINYUSB_CDC_ENABLED=y$' sdkconfig
+          echo "== relevant sdkconfig values =="
+          grep -E '^(CONFIG_IDF_TARGET=|CONFIG_IDF_TARGET_ESP32S3|CONFIG_ESPTOOLPY_FLASHSIZE|CONFIG_PARTITION_TABLE_CUSTOM|CONFIG_SPIRAM=|CONFIG_SPIRAM_MODE|CONFIG_GC2145_SUPPORT|CONFIG_USB_OTG_SUPPORTED|CONFIG_TINYUSB_CDC|CONFIG_ESP_CONSOLE)' sdkconfig || true
+          assert_config() {
+            if ! grep -qx "$1" sdkconfig; then
+              echo "::error::sdkconfig assertion failed: $1"
+              exit 1
+            fi
+          }
+          assert_config 'CONFIG_IDF_TARGET_ESP32S3=y'
+          assert_config 'CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y'
+          assert_config 'CONFIG_PARTITION_TABLE_CUSTOM=y'
+          assert_config 'CONFIG_SPIRAM=y'
+          assert_config 'CONFIG_SPIRAM_MODE_OCT=y'
+          assert_config 'CONFIG_GC2145_SUPPORT=y'
+          assert_config 'CONFIG_USB_OTG_SUPPORTED=y'
+          assert_config 'CONFIG_TINYUSB_CDC_ENABLED=y'
           if grep -q '^CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y$' sdkconfig; then
             echo "Unexpected USB-Serial/JTAG console: OTG pins are used by TinyUSB" >&2
             exit 1

@@ -93,12 +93,18 @@
 #define ESP_VISION_LCD_SPI_MODE                     (0)
 #define ESP_VISION_LCD_TRANS_QUEUE_DEPTH            (10)
 
-/* Panel orientation and colour tuning for hardware bring-up. */
-#define ESP_VISION_LCD_MIRROR_X                     (1)
+/* Panel orientation and colour tuning.
+ *
+ * Matches the K10 vendor firmware: rotation 2 (inverted portrait) means
+ * MADCTL MY only, with the BGR bit set and no display inversion. */
+#define ESP_VISION_LCD_MIRROR_X                     (0)
 #define ESP_VISION_LCD_MIRROR_Y                     (1)
 #define ESP_VISION_LCD_SWAP_XY                      (0)
-#define ESP_VISION_LCD_INVERT_COLOR                 (1)
-#define ESP_VISION_LCD_BGR_ORDER                    (0)
+#define ESP_VISION_LCD_INVERT_COLOR                 (0)
+#define ESP_VISION_LCD_BGR_ORDER                    (1)
+
+/* ILI9341 expects RGB565 MSB first; imlib stores native little-endian. */
+#define ESP_VISION_LCD_SWAP_BYTES                   (1)
 
 /* SD card configuration (SPI3, shared with the font chip). */
 #define ESP_VISION_SDCARD_MOUNT_PATH                "/sdcard"

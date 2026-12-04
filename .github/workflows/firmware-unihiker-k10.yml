@@ -57,7 +57,7 @@ jobs:
           test -f project_description.json
           test -f sdkconfig
           echo "== relevant sdkconfig values =="
-          grep -E '^(CONFIG_IDF_TARGET=|CONFIG_IDF_TARGET_ESP32S3|CONFIG_ESPTOOLPY_FLASHSIZE|CONFIG_PARTITION_TABLE_CUSTOM|CONFIG_SPIRAM=|CONFIG_SPIRAM_MODE|CONFIG_GC2145_SUPPORT|CONFIG_USB_OTG_SUPPORTED|CONFIG_TINYUSB|CONFIG_ESP_CONSOLE)' sdkconfig || true
+          grep -E '^(CONFIG_IDF_TARGET=|CONFIG_IDF_TARGET_ESP32S3|CONFIG_ESPTOOLPY_FLASHSIZE|CONFIG_PARTITION_TABLE_CUSTOM|CONFIG_SPIRAM=|CONFIG_SPIRAM_MODE|CONFIG_GC2145_SUPPORT|CONFIG_SCCB_HARDWARE_I2C_DRIVER|CONFIG_USB_OTG_SUPPORTED|CONFIG_TINYUSB|CONFIG_ESP_CONSOLE)' sdkconfig || true
           assert_config() {
             if ! grep -qx "$1" sdkconfig; then
               echo "::error::sdkconfig assertion failed: $1"
@@ -70,6 +70,7 @@ jobs:
           assert_config 'CONFIG_SPIRAM=y'
           assert_config 'CONFIG_SPIRAM_MODE_OCT=y'
           assert_config 'CONFIG_GC2145_SUPPORT=y'
+          assert_config 'CONFIG_SCCB_HARDWARE_I2C_DRIVER_LEGACY=y'
           assert_config 'CONFIG_USB_OTG_SUPPORTED=y'
           # The ESP-Serial/JTAG console must stay off: it owns GPIO19/20, which
           # TinyUSB uses for the native USB device.

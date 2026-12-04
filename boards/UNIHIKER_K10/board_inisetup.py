@@ -5,6 +5,7 @@
 MAIN_PY = """\
 import display
 import image
+import sensor
 import time
 
 COLORS = (
@@ -35,6 +36,20 @@ try:
     frame.draw_string(8, 8, "UNIHIKER K10", color=(0, 0, 0), scale=2)
     lcd.write(frame, fit=False)
     print("LCD color bars: %dx%d" % (width, height))
+
+    # Camera smoke test: the GC2145 shares I2C0 with the LCD expander and is
+    # reset through the expander, so this also validates SCCB coexistence.
+    try:
+        sensor.reset()
+        sensor.set_pixformat(sensor.RGB565)
+        sensor.set_framesize(sensor.QVGA)
+        sensor.skip_frames(time=500)
+        still = sensor.snapshot()
+        print("Camera OK: %dx%d" % (still.width(), still.height()))
+        sensor.shutdown()
+    except Exception as exc:
+        print("Camera failed:", exc)
+
     time.sleep_ms(3000)
 
     while True:
@@ -52,16 +67,16 @@ finally:
 README_TXT = """\
 ESP-VISION UNIHIKER K10
 
-The default main.py shows an LCD color bar chart and then cycles the eight
-primary colors. Use the ESP-VISION VSCode extension or the USB CDC REPL to
-run scripts.
+The default main.py draws an LCD colour-bar chart, runs a camera capture
+self-test and then cycles the eight primary colours. Use the ESP-VISION
+VSCode extension or the USB CDC REPL to run scripts.
 
 Expected board behavior:
 - The 240x320 ILI9341 panel stays in portrait orientation.
 - RED must look red and BLUE must look blue; otherwise report the boardconfig
   colour-order or byte-swap setting.
+- The camera self-test prints "Camera OK: 320x240" on the USB CDC REPL. A
+  captured frame is not drawn to the LCD yet.
 - The backlight is switch-only (no PWM dimming) because it is driven by the
   PCA9555-compatible I/O expander at 0x20.
-
-Camera preview is enabled in the next bring-up task.
 """

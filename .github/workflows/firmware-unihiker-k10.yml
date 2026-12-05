@@ -50,8 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           . /opt/esp/idf/export.sh
-          cd build/UNIHIKER_K10/idf5.5
-          idf.py merge-bin 2>&1 | tee merge.log
+          idf.py --board UNIHIKER_K10 merge-bin 2>&1 | tee merge.log
 
       - name: Collect firmware artifacts
         shell: bash

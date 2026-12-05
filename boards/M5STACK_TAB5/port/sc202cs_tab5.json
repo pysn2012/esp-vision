@@ -137,13 +137,13 @@
                 },
                 "rg":
                 {
-                    "max": 0.7618,
-                    "min": 0.7418
+                    "max": 0.8790,
+                    "min": 0.3801
                 },
                 "bg":
                 {
-                    "max": 0.6430,
-                    "min": 0.6230
+                    "max": 0.6587,
+                    "min": 0.2903
                 }
             },
             "green_luma_env": "dummy_awb_luma",
@@ -536,7 +536,7 @@
                 ]
             },
             "lsc": {
-                "model": 0,
+                "model": 1,
                 "img_w": 1280,
                 "img_h": 720,
                 "lsc_tbl_size": 273,

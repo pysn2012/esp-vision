@@ -45,12 +45,21 @@ jobs:
           export PATH="$PWD/.ci-bin:$PATH"
           idf.py --board UNIHIKER_K10 build 2>&1 | tee build.log
 
+      - name: Merge flashable firmware
+        shell: bash
+        run: |
+          set -euo pipefail
+          . /opt/esp/idf/export.sh
+          cd build/UNIHIKER_K10/idf5.5
+          idf.py merge-bin 2>&1 | tee merge.log
+
       - name: Collect firmware artifacts
         shell: bash
         working-directory: build/UNIHIKER_K10/idf5.5
         run: |
           set -euo pipefail
           test -f esp-vision.bin
+          test -f merged-binary.bin
           test -f bootloader/bootloader.bin
           test -f partition_table/partition-table.bin
           test -f flasher_args.json
@@ -83,6 +92,7 @@ jobs:
           output="esp-vision-UNIHIKER_K10-${revision}"
           mkdir -p "${ARTIFACTS_DIR}"
           cp esp-vision.bin "${ARTIFACTS_DIR}/${output}-app.bin"
+          cp merged-binary.bin "${ARTIFACTS_DIR}/${output}-firmware.bin"
           cp bootloader/bootloader.bin "${ARTIFACTS_DIR}/${output}-bootloader.bin"
           cp partition_table/partition-table.bin "${ARTIFACTS_DIR}/${output}-partition-table.bin"
           cp flasher_args.json "${ARTIFACTS_DIR}/${output}-flasher_args.json"

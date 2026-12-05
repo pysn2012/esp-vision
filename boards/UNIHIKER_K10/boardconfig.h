@@ -47,9 +47,12 @@
 #define ESP_VISION_CAMERA_SENSOR_PWDN_PIN           (-1)
 #define ESP_VISION_CAMERA_SCCB_I2C_FREQ             (100000)
 #define ESP_VISION_CAMERA_XCLK_PIN                  (7)
-/* The vendor K10 camera module uses the GC2145 10 MHz XCLK by default; the
- * DVP flex cable is not characterised for a faster clock. */
-#define ESP_VISION_CAMERA_XCLK_FREQ                 (10000000)
+/* The vendor K10 camera module uses the GC2145. The official DFRobot
+ * MicroPython port empirically abandoned 10 MHz for 15 MHz (its source
+ * keeps a commented-out 10000000 line); at 10 MHz the sensor PLL does not
+ * lock and esp_camera_fb_get() times out although the SCCB probe still
+ * succeeds. 15 MHz matches that port; 20 MHz is also known good. */
+#define ESP_VISION_CAMERA_XCLK_FREQ                 (15000000)
 #define ESP_VISION_CAMERA_XCLK_LEDC_TIMER           (1)
 #define ESP_VISION_CAMERA_XCLK_LEDC_CHANNEL         (2)
 #define ESP_VISION_CAMERA_DVP_PCLK_PIN              (17)

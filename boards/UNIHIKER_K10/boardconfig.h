@@ -82,6 +82,10 @@
 #define ESP_VISION_K10_EXPANDER_LCD_BL              (1 << 0)
 #define ESP_VISION_K10_EXPANDER_CAMERA_RST          (1 << 1)
 
+/* Vendor-specific register 0x2A controls audio amplifier enable.
+ * Write 1 to enable, 0 to disable (eliminate startup noise). */
+#define ESP_VISION_K10_EXPANDER_REG_AMP_CTRL        (0x2A)
+
 /* LCD configuration: ILI9341 240x320 portrait on SPI2. */
 #define ESP_VISION_LCD_WIDTH                        (240)
 #define ESP_VISION_LCD_HEIGHT                       (320)

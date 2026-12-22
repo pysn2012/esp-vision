@@ -196,13 +196,18 @@ static mp_obj_t py_display_write(size_t n_args, const mp_obj_t *pos_args, mp_map
     case 0:
         break;
     case 90:
-        hint = IMAGE_HINT_VFLIP | IMAGE_HINT_TRANSPOSE;
+        /* 90 deg clockwise: landscape(320x240) -> portrait(240x320) upright.
+         * TRANSPOSE swaps axes (logical 240x320), HMIRROR flips logical X
+         * to map source Y (0..239) correctly. Avoids VFLIP on transposed
+         * 320 logical height which exceeds actual source height 240. */
+        hint = IMAGE_HINT_HMIRROR | IMAGE_HINT_TRANSPOSE;
         break;
     case 180:
         hint = IMAGE_HINT_HMIRROR | IMAGE_HINT_VFLIP;
         break;
     case 270:
-        hint = IMAGE_HINT_HMIRROR | IMAGE_HINT_TRANSPOSE;
+        /* 270 deg clockwise = 90 CCW: use TRANSPOSE|VFLIP */
+        hint = IMAGE_HINT_VFLIP | IMAGE_HINT_TRANSPOSE;
         break;
     default:
         mp_raise_ValueError(MP_ERROR_TEXT("rotation must be 0, 90, 180 or 270"));

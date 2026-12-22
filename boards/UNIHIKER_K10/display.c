@@ -122,6 +122,10 @@ static esp_err_t k10_expander_write(uint8_t reg, uint8_t value)
                                       pdMS_TO_TICKS(K10_I2C_TIMEOUT_MS));
 }
 
+/* PCA9555 register 0x2A controls audio amplifier enable (vendor-specific).
+ * Write 0x00 to disable amplifier and eliminate startup noise. */
+#define K10_EXPANDER_REG_AMP_CTRL     (0x2A)
+
 static esp_err_t k10_expander_init(void)
 {
     if (s_expander_ready) {
@@ -156,6 +160,9 @@ static esp_err_t k10_expander_init(void)
     ESP_RETURN_ON_ERROR(k10_expander_write(K10_EXPANDER_REG_OUTPUT, output),
                         TAG, "release camera reset failed");
     vTaskDelay(pdMS_TO_TICKS(100));
+
+    /* Disable audio amplifier (vendor register 0x2A) to kill startup noise. */
+    (void)k10_expander_write(K10_EXPANDER_REG_AMP_CTRL, 0x00);
 
     s_expander_output = output;
     s_expander_ready = true;

@@ -16,6 +16,8 @@ All notable changes to ESP-VISION are recorded here. The format follows [Keep a 
 ### Fixed
 
 - Fix UNIHIKER K10 half-screen display: the ILI9341 panel driver silently swallowed SPI chunk failures. Replaced with board-local `draw_bitmap` that sends CASET/RASET once and writes pixel data in checked 32 KiB chunks, propagating errors. Corrected MADCTL to match vendor `rot=2` (BGR|MY|MX = 0xC8) by setting `MIRROR_X=1`.
+- Fix UNIHIKER K10 90° preview rotation: `rotation=90` now maps to `HMIRROR|TRANSPOSE` (was `VFLIP|TRANSPOSE` which exceeded source height 240, showing only top 1/4 with garbage). `rotation=270` uses `VFLIP|TRANSPOSE`.
+- Silence UNIHIKER K10 audio amplifier at boot: write expander register 0x2A = 0x00 during board init to disable the speaker amp and eliminate continuous noise.
 
 ### Changed
 

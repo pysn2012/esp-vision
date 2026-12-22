@@ -59,6 +59,18 @@ Use ``x`` and ``y`` for placement, ``x_scale`` and ``y_scale`` for explicit scal
 
 When ``fit=False``, the explicit position and scale values control the output. The ROI is expressed in source-image coordinates as ``(x, y, width, height)``; reducing the ROI also reduces the amount of image data sent to the display pipeline.
 
+Rotating a Preview
+------------------
+
+``rotation`` accepts ``0``, ``90``, ``180`` or ``270`` and rotates the image before placement. The fit transform uses the rotated dimensions, so a landscape camera frame can fill a portrait panel:
+
+.. code-block:: python
+
+   img = sensor.snapshot()
+   lcd.write(img, rotation=90, fit=True)
+
+Rotation is applied by the software draw path and costs one transposed copy per frame. Keep image processing on the sensor-native orientation and rotate only for display.
+
 Backlight and Cleanup
 ---------------------
 

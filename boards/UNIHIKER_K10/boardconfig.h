@@ -101,8 +101,9 @@
 /* Panel orientation and colour tuning.
  *
  * Matches the K10 vendor firmware: rotation 2 (inverted portrait) means
- * MADCTL MY only, with the BGR bit set and no display inversion. */
-#define ESP_VISION_LCD_MIRROR_X                     (0)
+ * MADCTL MY|MX plus BGR (0xC8), no display inversion.
+ * Vendor ili9xxx.py: ST77XX_MADCTL_ROTS[2] = BGR | MY | MX = 0xC8. */
+#define ESP_VISION_LCD_MIRROR_X                     (1)
 #define ESP_VISION_LCD_MIRROR_Y                     (1)
 #define ESP_VISION_LCD_SWAP_XY                      (0)
 #define ESP_VISION_LCD_INVERT_COLOR                 (0)

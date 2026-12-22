@@ -429,16 +429,19 @@ esp_err_t esp_vision_display_clear(bool display_off)
 
 static void esp_vision_display_get_fit_transform(const image_t *img,
                                                  const rectangle_t *roi,
+                                                 bool transpose,
                                                  int *x,
                                                  int *y,
                                                  float *x_scale,
                                                  float *y_scale)
 {
-    float scale_x = (float)s_display.width / (float)roi->w;
-    float scale_y = (float)s_display.height / (float)roi->h;
+    const int source_w = transpose ? roi->h : roi->w;
+    const int source_h = transpose ? roi->w : roi->h;
+    float scale_x = (float)s_display.width / (float)source_w;
+    float scale_y = (float)s_display.height / (float)source_h;
     float scale = (scale_x < scale_y) ? scale_x : scale_y;
-    int out_w = (int)((float)roi->w * scale);
-    int out_h = (int)((float)roi->h * scale);
+    int out_w = (int)((float)source_w * scale);
+    int out_h = (int)((float)source_h * scale);
 
     (void)img;
 
@@ -468,9 +471,11 @@ esp_err_t esp_vision_display_write(const image_t *img, const esp_vision_display_
     int y = (config != NULL) ? config->y : 0;
     float x_scale = (config != NULL) ? config->x_scale : 1.0f;
     float y_scale = (config != NULL) ? config->y_scale : 1.0f;
+    const uint32_t hint = (config != NULL) ? config->hint : 0;
 
     if ((config == NULL) || config->fit) {
-        esp_vision_display_get_fit_transform(img, roi, &x, &y, &x_scale, &y_scale);
+        esp_vision_display_get_fit_transform(img, roi, (hint & IMAGE_HINT_TRANSPOSE) != 0,
+                                             &x, &y, &x_scale, &y_scale);
     }
 
     image_t dst_img = {
@@ -493,7 +498,7 @@ esp_err_t esp_vision_display_write(const image_t *img, const esp_vision_display_
                      255,
                      NULL,
                      NULL,
-                     IMAGE_HINT_BLACK_BACKGROUND,
+                     IMAGE_HINT_BLACK_BACKGROUND | hint,
                      NULL,
                      NULL,
                      NULL,

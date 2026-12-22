@@ -8,75 +8,63 @@ import image
 import sensor
 import time
 
-COLORS = (
-    ("WHITE", (255, 255, 255)),
-    ("YELLOW", (255, 255, 0)),
-    ("CYAN", (0, 255, 255)),
-    ("GREEN", (0, 255, 0)),
-    ("MAGENTA", (255, 0, 255)),
-    ("RED", (255, 0, 0)),
-    ("BLUE", (0, 0, 255)),
-    ("BLACK", (0, 0, 0)),
-)
+# The GC2145 streams landscape QVGA (320x240) while the K10 panel is portrait
+# (240x320). Rotating the preview by 90 degrees fills the panel; use 270 if the
+# picture is upside down.
+PREVIEW_ROTATION = 90
 
-print("ESP-VISION UNIHIKER_K10 ready")
+print("ESP-VISION UNIHIKER K10 ready")
 
 lcd = display.Display(backlight=100)
-frame = image.Image(lcd.width(), lcd.height(), image.RGB565)
 
 try:
-    width = frame.width()
-    height = frame.height()
-    bar_width = width // len(COLORS)
-
-    for index, (_name, color) in enumerate(COLORS):
-        x = index * bar_width
-        w = width - x if index == len(COLORS) - 1 else bar_width
-        frame.draw_rectangle(x, 0, w, height, color=color, fill=True)
-    frame.draw_string(8, 8, "UNIHIKER K10", color=(0, 0, 0), scale=2)
-    lcd.write(frame, fit=False)
-    print("LCD color bars: %dx%d" % (width, height))
-
-    # Camera smoke test: the GC2145 shares I2C0 with the LCD expander and is
-    # reset through the expander, so this also validates SCCB coexistence.
-    try:
-        sensor.reset()
-        sensor.set_pixformat(sensor.RGB565)
-        sensor.set_framesize(sensor.QVGA)
-        sensor.skip_frames(time=500)
-        still = sensor.snapshot()
-        print("Camera OK: %dx%d" % (still.width(), still.height()))
-        sensor.shutdown()
-    except Exception as exc:
-        print("Camera failed:", exc)
-
-    time.sleep_ms(3000)
+    sensor.reset()
+    sensor.set_pixformat(sensor.RGB565)
+    sensor.set_framesize(sensor.QVGA)
+    sensor.skip_frames(time=1000)
+    print("Camera OK: %dx%d, live preview rotation=%d"
+          % (sensor.width(), sensor.height(), PREVIEW_ROTATION))
 
     while True:
-        for name, color in COLORS:
-            frame.draw_rectangle(0, 0, width, height, color=color, fill=True)
-            label = (0, 0, 0) if sum(color) > 382 else (255, 255, 255)
-            frame.draw_string(8, 8, name, color=label, scale=2)
-            lcd.write(frame, fit=False)
-            print("LCD solid color:", name)
-            time.sleep_ms(1000)
+        img = sensor.snapshot()
+        lcd.write(img, rotation=PREVIEW_ROTATION, fit=True)
+        # Publish the frame for the host live preview. When no host is
+        # subscribed this returns immediately without encoding a JPEG.
+        img.flush()
+except Exception as exc:
+    print("Camera preview failed:", exc)
+    canvas = image.Image(lcd.width(), lcd.height(), image.RGB565)
+    canvas.draw_rectangle(0, 0, canvas.width(), canvas.height(),
+                          color=(20, 0, 0), fill=True)
+    canvas.draw_string(8, 8, "CAMERA ERROR", color=(255, 255, 255), scale=2)
+    canvas.draw_string(8, 44, str(exc)[:38], color=(255, 96, 96), scale=1)
+    lcd.write(canvas, fit=False)
+    while True:
+        time.sleep_ms(1000)
 finally:
+    sensor.shutdown()
     lcd.deinit()
 """
 
 README_TXT = """\
 ESP-VISION UNIHIKER K10
 
-The default main.py draws an LCD colour-bar chart, runs a camera capture
-self-test and then cycles the eight primary colours. Use the ESP-VISION
-VSCode extension or the USB CDC REPL to run scripts.
+The default main.py starts a live camera preview. The GC2145 streams landscape
+QVGA (320x240); the preview uses lcd.write(..., rotation=90) to fill the
+portrait 240x320 ILI9341 panel. If the picture is upside down, change
+PREVIEW_ROTATION to 270.
 
 Expected board behavior:
-- The 240x320 ILI9341 panel stays in portrait orientation.
+- The LCD shows a full-screen upright camera image.
 - RED must look red and BLUE must look blue; otherwise report the boardconfig
   colour-order or byte-swap setting.
-- The camera self-test prints "Camera OK: 320x240" on the USB CDC REPL. A
-  captured frame is not drawn to the LCD yet.
-- The backlight is switch-only (no PWM dimming) because it is driven by the
-  PCA9555-compatible I/O expander at 0x20.
+- The USB CDC REPL prints "Camera OK: 320x240, live preview rotation=90".
+- img.flush() publishes JPEG preview frames to the host when the ESP-VISION
+  plugin or debug.capture_frame/capture_screen is connected.
+- If camera initialization fails, the LCD shows "CAMERA ERROR" with the reason.
+
+Tuning:
+- PREVIEW_ROTATION accepts 0, 90, 180 or 270.
+- sensor.set_hmirror()/set_vflip() can correct a mirrored image independently
+  of the preview rotation.
 """

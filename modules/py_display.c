@@ -163,6 +163,7 @@ static mp_obj_t py_display_write(size_t n_args, const mp_obj_t *pos_args, mp_map
         ARG_y_scale,
         ARG_roi,
         ARG_fit,
+        ARG_rotation,
     };
     static const mp_arg_t allowed_args[] = {
         {MP_QSTR_image, MP_ARG_OBJ | MP_ARG_REQUIRED, {.u_rom_obj = MP_ROM_NONE}},
@@ -172,6 +173,7 @@ static mp_obj_t py_display_write(size_t n_args, const mp_obj_t *pos_args, mp_map
         {MP_QSTR_y_scale, MP_ARG_OBJ | MP_ARG_KW_ONLY, {.u_rom_obj = MP_ROM_NONE}},
         {MP_QSTR_roi, MP_ARG_OBJ | MP_ARG_KW_ONLY, {.u_rom_obj = MP_ROM_NONE}},
         {MP_QSTR_fit, MP_ARG_BOOL | MP_ARG_KW_ONLY, {.u_bool = true}},
+        {MP_QSTR_rotation, MP_ARG_INT | MP_ARG_KW_ONLY, {.u_int = 0}},
     };
 
     (void)pos_args[0];
@@ -189,6 +191,23 @@ static mp_obj_t py_display_write(size_t n_args, const mp_obj_t *pos_args, mp_map
     image_t *img = py_helper_arg_to_image(args[ARG_image].u_obj, ARG_IMAGE_ANY | ARG_IMAGE_ALLOC);
     rectangle_t roi = py_helper_arg_to_roi(args[ARG_roi].u_obj, img);
 
+    uint32_t hint = 0;
+    switch (args[ARG_rotation].u_int) {
+    case 0:
+        break;
+    case 90:
+        hint = IMAGE_HINT_VFLIP | IMAGE_HINT_TRANSPOSE;
+        break;
+    case 180:
+        hint = IMAGE_HINT_HMIRROR | IMAGE_HINT_VFLIP;
+        break;
+    case 270:
+        hint = IMAGE_HINT_HMIRROR | IMAGE_HINT_TRANSPOSE;
+        break;
+    default:
+        mp_raise_ValueError(MP_ERROR_TEXT("rotation must be 0, 90, 180 or 270"));
+    }
+
     esp_vision_display_draw_config_t config = {
         .x = args[ARG_x].u_int,
         .y = args[ARG_y].u_int,
@@ -196,6 +215,7 @@ static mp_obj_t py_display_write(size_t n_args, const mp_obj_t *pos_args, mp_map
         .y_scale = 1.0f,
         .fit = args[ARG_fit].u_bool,
         .roi = &roi,
+        .hint = hint,
     };
     py_helper_arg_to_scale(args[ARG_x_scale].u_obj, args[ARG_y_scale].u_obj, &config.x_scale, &config.y_scale);
 

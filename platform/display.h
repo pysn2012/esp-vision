@@ -25,6 +25,9 @@ typedef struct {
     float y_scale;
     bool fit;
     const rectangle_t *roi;
+    // imlib draw hints (IMAGE_HINT_TRANSPOSE/HMIRROR/VFLIP) used to rotate the
+    // image. The fit transform accounts for a transposed image.
+    uint32_t hint;
 } esp_vision_display_draw_config_t;
 
 void esp_vision_display_init0(void);

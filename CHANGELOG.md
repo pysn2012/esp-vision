@@ -11,6 +11,11 @@ All notable changes to ESP-VISION are recorded here. The format follows [Keep a 
 - Release Knowledge MCP 0.3.0 with the archived firmware 2026.11.14 snapshot and advance the explicit latest firmware pointer. Preserve all three historical snapshots and exact-version queries for the already published Plugin 0.2.0.
 - Add opt-in board-specific UVC mode tables and an optional VM callback for negotiated host modes.
 - Add UVC examples for direct camera streaming, a fixed color chart, and app-controlled camera sizing after USB mode negotiation.
+- Add generic `rotation` parameter (0/90/180/270) to `display.write()` mapped to imlib `IMAGE_HINT_*` transforms. The fit transform accounts for transposed dimensions. K10 default `main.py` now runs live camera preview with `lcd.write(img, rotation=90, fit=True)` plus `img.flush()` for host USB preview.
+
+### Fixed
+
+- Fix UNIHIKER K10 half-screen display: the ILI9341 panel driver silently swallowed SPI chunk failures. Replaced with board-local `draw_bitmap` that sends CASET/RASET once and writes pixel data in checked 32 KiB chunks, propagating errors. Corrected MADCTL to match vendor `rot=2` (BGR|MY|MX = 0xC8) by setting `MIRROR_X=1`.
 
 ### Changed
 

@@ -11,6 +11,8 @@
 #include "esp_heap_caps.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
+#include "esp_log.h"
+#include "esp_memory_utils.h"
 
 #include "boardconfig.h"
 #include "ev_memory.h"
@@ -39,12 +41,13 @@
 #define ESP_VISION_LCD_HEIGHT (0)
 #endif
 
+static const char *TAG = "esp_vision_display";
+
 #ifdef ESP_VISION_USE_BOARD_MANAGER
 
 static bool s_board_display_uses_spi;
 
 #ifdef CONFIG_ESP_BOARD_DEV_LEDC_CTRL_SUPPORT
-static const char *TAG = "esp_vision_display";
 static bool s_board_backlight_initialized;
 #endif
 #ifdef CONFIG_ESP_BOARD_DEV_DISPLAY_LCD_SUPPORT
@@ -229,11 +232,19 @@ static void esp_vision_display_release_framebuffer(void)
 
 static esp_err_t esp_vision_display_alloc_framebuffer(uint32_t width, uint32_t height)
 {
-    size_t size = width * height * sizeof(uint16_t);
+    size_t size = (size_t)width * (size_t)height * sizeof(uint16_t);
 
-    s_display.framebuffer = esp_vision_memory_aligned_alloc(16,
-                                                            size,
-                                                            MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
+    /* Prefer internal DMA-capable RAM so the SPI driver transmits straight
+     * from the framebuffer instead of bouncing every transaction through a
+     * temporary internal copy. Fall back to the wider heaps only if needed. */
+    s_display.framebuffer = esp_vision_memory_aligned_alloc_caps(16,
+                                                                 size,
+                                                                 MALLOC_CAP_DMA | MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
+    if (s_display.framebuffer == NULL) {
+        s_display.framebuffer = esp_vision_memory_aligned_alloc_caps(16,
+                                                                     size,
+                                                                     MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
+    }
     if (s_display.framebuffer == NULL) {
         // The P4X_EYE SPI panel can stage a non-DMA draw source into bounded
         // DMA transfers. Keep this fallback explicit because it may not meet
@@ -246,6 +257,11 @@ static esp_err_t esp_vision_display_alloc_framebuffer(uint32_t width, uint32_t h
 
     s_display.framebuffer_size = size;
     memset(s_display.framebuffer, 0, s_display.framebuffer_size);
+    ESP_LOGI(TAG, "framebuffer %p size=%u internal=%d dma=%d",
+             (void *)s_display.framebuffer,
+             (unsigned int)size,
+             esp_ptr_internal(s_display.framebuffer) ? 1 : 0,
+             esp_ptr_dma_capable(s_display.framebuffer) ? 1 : 0);
     return ESP_OK;
 }
 

@@ -6,8 +6,8 @@ All notable changes to ESP-VISION are recorded here. The format follows [Keep a 
 
 ### Added
 
-- Add UNIHIKER K10 (ESP32-S3 N16R8) board support with a dedicated CI workflow and a board-local ILI9341 display backend: shared I2C0/PCA9555-compatible expander bring-up, switch-only backlight, vendor-matched orientation/colour order and RGB565 byte swap. Ship a colour-bar default `main.py` for the first hardware bring-up.
-- Add the UNIHIKER K10 GC2145 DVP camera backend: SCCB reuses the board I2C0 bus, the expander drives sensor reset, frames are captured as RGB565 in PSRAM with byte-order correction, GRAYSCALE is converted in software and runtime frame-size changes reprogram the sensor. The default `main.py` now runs a camera self-test.
+- Add UNIHIKER K10 (ESP32-S3 N16R8) board support with a dedicated CI workflow and a board-local ILI9341 display backend: shared I2C0/XL9555-compatible expander bring-up, switch-only backlight, vendor-matched orientation/colour order and RGB565 byte swap.
+- Add the UNIHIKER K10 GC2145 DVP camera backend: SCCB reuses the board I2C0 bus, the expander drives sensor reset, frames are captured as RGB565 in PSRAM with byte-order correction, GRAYSCALE is converted in software and runtime frame-size changes reprogram the sensor.
 - Release Knowledge MCP 0.3.0 with the archived firmware 2026.11.14 snapshot and advance the explicit latest firmware pointer. Preserve all three historical snapshots and exact-version queries for the already published Plugin 0.2.0.
 - Add opt-in board-specific UVC mode tables and an optional VM callback for negotiated host modes.
 - Add UVC examples for direct camera streaming, a fixed color chart, and app-controlled camera sizing after USB mode negotiation.
@@ -15,9 +15,9 @@ All notable changes to ESP-VISION are recorded here. The format follows [Keep a 
 
 ### Fixed
 
-- Fix UNIHIKER K10 half-screen display: the ILI9341 panel driver silently swallowed SPI chunk failures. Replaced with board-local `draw_bitmap` that sends CASET/RASET once and writes pixel data in checked 32 KiB chunks, propagating errors. Corrected MADCTL to match vendor `rot=2` (BGR|MY|MX = 0xC8) by setting `MIRROR_X=1`.
-- Fix UNIHIKER K10 90° preview rotation: `rotation=90` now maps to `HMIRROR|TRANSPOSE` (was `VFLIP|TRANSPOSE` which exceeded source height 240, showing only top 1/4 with garbage). `rotation=270` uses `VFLIP|TRANSPOSE`.
-- Silence UNIHIKER K10 audio amplifier at boot: write expander register 0x2A = 0x00 during board init to disable the speaker amp and eliminate continuous noise.
+- Fix UNIHIKER K10 display showing only the top quarter: the board-local `draw_bitmap` issued a separate RAMWR for every 32 KiB chunk, which reset the ILI9341 address pointer on each chunk and overwrote only the top rows. It now sends CASET/RASET once and issues a single RAMWR stream that the panel IO splits into 32 KiB SPI transactions with CS held active, then drains the queue and propagates errors. Initialize the controller with the vendor's exact register sequence once (including both SLPOUT delays, 0x37, power/VCOM/gamma values and MADCTL BGR|MY|MX = 0xC8) without the generic IDF init overwriting it. Prefer internal DMA RAM for the display framebuffer.
+- Fix UNIHIKER K10 90° preview rotation: `rotation=90` maps to `VFLIP|TRANSPOSE` (90° clockwise) and `rotation=270` maps to `HMIRROR|TRANSPOSE` (90° counter-clockwise), matching imlib's transpose convention.
+- Silence the UNIHIKER K10 audio amplifier at boot without disturbing the shared I/O expander: write expander register 0x2A = 0x00 (vendor amp mute) and then restore output port 0, because the expander's command decoder aliases 0x2A to register 0x02 and would otherwise clear the backlight, camera reset and P02-P07 bits. All expander updates now use read-modify-write.
 
 ### Changed
 

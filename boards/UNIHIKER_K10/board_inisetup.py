@@ -6,6 +6,7 @@ MAIN_PY = """\
 import display
 import image
 import sensor
+import sys
 import time
 
 # The GC2145 streams landscape QVGA (320x240) while the K10 panel is portrait
@@ -15,7 +16,13 @@ PREVIEW_ROTATION = 90
 
 print("ESP-VISION UNIHIKER K10 ready")
 
-lcd = display.Display(backlight=100)
+try:
+    lcd = display.Display(backlight=100)
+except Exception as exc:
+    print("Display init failed:", exc)
+    sys.print_exception(exc)
+    while True:
+        time.sleep(1)
 
 try:
     sensor.reset()

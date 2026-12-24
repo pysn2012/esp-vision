@@ -9,6 +9,7 @@
 #include <stdint.h>
 
 #include "boardconfig.h"
+#include "driver/gpio.h"
 #include "driver/i2c.h"
 #include "driver/spi_master.h"
 #include "esp_check.h"
@@ -38,6 +39,8 @@
 static const char *TAG = "k10_display";
 
 #define K10_I2C_TIMEOUT_MS          (100)
+#define K10_I2C_MAX_ATTEMPTS        (3)
+#define K10_I2C_RETRY_DELAY_MS      (2)
 #define K10_EXPANDER_REG_OUTPUT     (0x02)
 #define K10_EXPANDER_REG_CONFIG     (0x06)
 #define K10_EXPANDER_OUTPUT_MASK    0x03
@@ -103,20 +106,46 @@ static esp_err_t k10_i2c_init(void)
 
 static esp_err_t k10_expander_read(uint8_t reg, uint8_t *value)
 {
-    return i2c_master_write_read_device((i2c_port_t)ESP_VISION_K10_I2C_PORT,
-                                        ESP_VISION_K10_EXPANDER_ADDR,
-                                        &reg, 1, value, 1,
-                                        pdMS_TO_TICKS(K10_I2C_TIMEOUT_MS));
+    esp_err_t err = ESP_FAIL;
+
+    for (int attempt = 0; attempt < K10_I2C_MAX_ATTEMPTS; attempt++) {
+        err = i2c_master_write_read_device((i2c_port_t)ESP_VISION_K10_I2C_PORT,
+                                           ESP_VISION_K10_EXPANDER_ADDR,
+                                           &reg, 1, value, 1,
+                                           pdMS_TO_TICKS(K10_I2C_TIMEOUT_MS));
+        if (err == ESP_OK) {
+            return ESP_OK;
+        }
+        if ((attempt + 1) < K10_I2C_MAX_ATTEMPTS) {
+            vTaskDelay(pdMS_TO_TICKS(K10_I2C_RETRY_DELAY_MS));
+        }
+    }
+
+    ESP_LOGE(TAG, "expander read 0x%02X failed: %s", reg, esp_err_to_name(err));
+    return err;
 }
 
 static esp_err_t k10_expander_write(uint8_t reg, uint8_t value)
 {
     const uint8_t buffer[2] = {reg, value};
+    esp_err_t err = ESP_FAIL;
 
-    return i2c_master_write_to_device((i2c_port_t)ESP_VISION_K10_I2C_PORT,
-                                      ESP_VISION_K10_EXPANDER_ADDR,
-                                      buffer, sizeof(buffer),
-                                      pdMS_TO_TICKS(K10_I2C_TIMEOUT_MS));
+    for (int attempt = 0; attempt < K10_I2C_MAX_ATTEMPTS; attempt++) {
+        err = i2c_master_write_to_device((i2c_port_t)ESP_VISION_K10_I2C_PORT,
+                                         ESP_VISION_K10_EXPANDER_ADDR,
+                                         buffer, sizeof(buffer),
+                                         pdMS_TO_TICKS(K10_I2C_TIMEOUT_MS));
+        if (err == ESP_OK) {
+            return ESP_OK;
+        }
+        if ((attempt + 1) < K10_I2C_MAX_ATTEMPTS) {
+            vTaskDelay(pdMS_TO_TICKS(K10_I2C_RETRY_DELAY_MS));
+        }
+    }
+
+    ESP_LOGE(TAG, "expander write 0x%02X=0x%02X failed: %s",
+             reg, value, esp_err_to_name(err));
+    return err;
 }
 
 /*
@@ -169,31 +198,56 @@ static esp_err_t k10_expander_init(void)
     uint8_t output = 0;
     ESP_RETURN_ON_ERROR(k10_expander_update(0, K10_CAMERA_RST, &output),
                         TAG, "release camera reset failed");
+    vTaskDelay(pdMS_TO_TICKS(100));
 
-    /* Silence the audio amplifier (vendor register 0x2A = 0x00).
-     *
-     * The expander only decodes the low three bits of the command byte, so
-     * 0x2A aliases output port 0 (register 0x02) and clears every port-0
-     * latch, including P00/P01 and the preserved P02-P07 bits. Rewriting the
-     * intended output state afterwards is a no-op when 0x2A is a dedicated
-     * amplifier register and repairs the port when it aliases register 0x02. */
-    esp_err_t amp_ret = k10_expander_write(ESP_VISION_K10_EXPANDER_REG_AMP_CTRL, 0x00);
-    if (amp_ret != ESP_OK) {
-        ESP_LOGW(TAG, "amp mute write failed: %s", esp_err_to_name(amp_ret));
-    }
-    ESP_RETURN_ON_ERROR(k10_expander_write(K10_EXPANDER_REG_OUTPUT, output),
-                        TAG, "restore expander output failed");
+    /* Do not add the vendor's 0x2A amplifier write here: the XL9555 rejects
+     * that command byte and the following port-0 restore can fail, aborting
+     * display initialization. Speaker quieting is handled by k10_speaker_quiet. */
 
     s_expander_output = output;
     s_expander_ready = true;
-    vTaskDelay(pdMS_TO_TICKS(100));
     ESP_LOGI(TAG, "expander ready: config=0x%02X output=0x%02X",
              new_config, s_expander_output);
     return ESP_OK;
 }
 
+/*
+ * Hold the vendor speaker I2S pins low. ESP-VISION does not drive audio, and
+ * leaving these pins floating lets the idle speaker amplifier pick up noise.
+ * The K10 audio path uses I2S1 BCLK=GPIO0, WS=GPIO38, SD=GPIO45 (see the
+ * vendor Speaker class). GPIO0/45 are strapping pins, so only touch them
+ * after the boot ROM has sampled them.
+ */
+static void k10_speaker_quiet(void)
+{
+    static bool s_speaker_quiet;
+    if (s_speaker_quiet) {
+        return;
+    }
+
+    const gpio_config_t config = {
+        .pin_bit_mask = (1ULL << ESP_VISION_K10_SPEAKER_SCK_PIN) |
+                        (1ULL << ESP_VISION_K10_SPEAKER_WS_PIN) |
+                        (1ULL << ESP_VISION_K10_SPEAKER_SD_PIN),
+        .mode = GPIO_MODE_OUTPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    gpio_set_level((gpio_num_t)ESP_VISION_K10_SPEAKER_SCK_PIN, 0);
+    gpio_set_level((gpio_num_t)ESP_VISION_K10_SPEAKER_WS_PIN, 0);
+    gpio_set_level((gpio_num_t)ESP_VISION_K10_SPEAKER_SD_PIN, 0);
+    const esp_err_t err = gpio_config(&config);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "audio pin quiet failed: %s", esp_err_to_name(err));
+        return;
+    }
+    s_speaker_quiet = true;
+}
+
 esp_err_t esp_vision_k10_board_init(void)
 {
+    k10_speaker_quiet();
     return k10_expander_init();
 }
 

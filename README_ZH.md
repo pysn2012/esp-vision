@@ -84,6 +84,8 @@ idf.py --board ESP32_P4X_EYE -p /dev/ttyACM0 build flash monitor
 
 > 注意：在 Windows 平台编译时，需要安装 [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)，用于生成 MicroPython 主机侧工具 `mpy-cross.exe`。在 Visual Studio Build Tools 安装器中，请勾选 “Desktop development with C++”（使用 C++ 的桌面开发）工作负载，并确认已勾选 “MSVC v143 - VS 2022 C++ x64/x86 build tools” 组件。
 
+> UNIHIKER K10：本分支新增 K10 移植。请使用 `Firmware - UNIHIKER K10` GitHub Actions 工作流构建，并将合并镜像烧录到 `0x0`；迁移、烧录、验证和硬件说明见 [UNIHIKER K10 固件指南](docs/zh_CN/how-to/unihiker-k10.rst)。
+
 ## ESP-IDF 兼容性
 
 CI 构建和发布固件使用以下开发板与 IDF 组合：

@@ -84,6 +84,8 @@ idf.py --board ESP32_P4X_EYE -p /dev/ttyACM0 build flash monitor
 
 > Note: When building on Windows, install [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) so the build can create MicroPython's host-side `mpy-cross.exe`. In the Visual Studio Build Tools installer, select the "Desktop development with C++" workload and make sure the "MSVC v143 - VS 2022 C++ x64/x86 build tools" component is selected.
 
+> UNIHIKER K10: this branch adds the K10 port. Build it with the `Firmware - UNIHIKER K10` GitHub Actions workflow and flash the merged image at `0x0`; see the [UNIHIKER K10 firmware guide](docs/en/how-to/unihiker-k10.rst) for migration, flashing, verification and hardware notes.
+
 ## ESP-IDF Compatibility
 
 CI builds and published firmware use the following board/IDF combinations:

@@ -6,7 +6,8 @@ All notable changes to ESP-VISION are recorded here. The format follows [Keep a 
 
 ### Added
 
-- Add UNIHIKER K10 (ESP32-S3 N16R8) board support with a dedicated CI workflow and a board-local ILI9341 display backend: shared I2C0/XL9555-compatible expander bring-up, switch-only backlight, vendor-matched orientation/colour order and RGB565 byte swap.
+- Add UNIHIKER K10 (ESP32-S3 N16R8) board support with a dedicated CI workflow and a board-local ILI9341 display backend: shared I2C0/XL9535-compatible expander bring-up, switch-only backlight, vendor-matched orientation/colour order and RGB565 byte swap.
+- Add a bilingual UNIHIKER K10 firmware guide covering migration to another computer, GitHub Actions and local builds, flashing, hardware verification, tuning, hardware notes, troubleshooting and release backups, link it from the how-to indexes and README files, and register the K10 board image in the documentation board model so the generated board support table builds.
 - Add the UNIHIKER K10 GC2145 DVP camera backend: SCCB reuses the board I2C0 bus, the expander drives sensor reset, frames are captured as RGB565 in PSRAM with byte-order correction, GRAYSCALE is converted in software and runtime frame-size changes reprogram the sensor.
 - Release Knowledge MCP 0.3.0 with the archived firmware 2026.11.14 snapshot and advance the explicit latest firmware pointer. Preserve all three historical snapshots and exact-version queries for the already published Plugin 0.2.0.
 - Add opt-in board-specific UVC mode tables and an optional VM callback for negotiated host modes.

@@ -16,5 +16,6 @@
    add-model
    train-espdet-pico
    add-board
+   unihiker-k10
    ev-mux-v4
    agent-code-generation

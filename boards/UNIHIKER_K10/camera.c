@@ -11,6 +11,7 @@
 
 #include "boardconfig.h"
 #include "debug.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 
 #include "k10_board.h"
@@ -242,12 +243,30 @@ esp_err_t esp_vision_camera_init(void)
         .sccb_i2c_port = ESP_VISION_CAMERA_SCCB_I2C_PORT,
     };
 
+    ESP_LOGI(TAG,
+             "camera init: internal free=%u largest=%u dma largest=%u psram free=%u",
+             (unsigned int)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+             (unsigned int)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+             (unsigned int)heap_caps_get_largest_free_block(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL),
+             (unsigned int)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
     ret = esp_camera_init(&config);
     if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "esp_camera_init failed: %s", esp_err_to_name(ret));
+        ESP_LOGE(TAG,
+                 "esp_camera_init failed: %s internal free=%u largest=%u dma largest=%u psram free=%u",
+                 esp_err_to_name(ret),
+                 (unsigned int)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                 (unsigned int)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                 (unsigned int)heap_caps_get_largest_free_block(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL),
+                 (unsigned int)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
         esp_vision_debug_printf("[esp-vision] camera start failed: %s\r\n", esp_err_to_name(ret));
         return ret;
     }
+    ESP_LOGI(TAG,
+             "camera init ok: internal free=%u largest=%u dma largest=%u psram free=%u",
+             (unsigned int)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+             (unsigned int)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+             (unsigned int)heap_caps_get_largest_free_block(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL),
+             (unsigned int)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
 
     sensor_t *sensor = esp_camera_sensor_get();
     if (sensor == NULL) {

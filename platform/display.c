@@ -230,10 +230,34 @@ static void esp_vision_display_release_framebuffer(void)
     s_display.framebuffer_size = 0;
 }
 
+#ifndef ESP_VISION_LCD_FRAMEBUFFER_IN_PSRAM
+#define ESP_VISION_LCD_FRAMEBUFFER_IN_PSRAM (0)
+#endif
+
 static esp_err_t esp_vision_display_alloc_framebuffer(uint32_t width, uint32_t height)
 {
     size_t size = (size_t)width * (size_t)height * sizeof(uint16_t);
 
+#if ESP_VISION_LCD_FRAMEBUFFER_IN_PSRAM
+    /* Keep the panel-sized framebuffer out of internal RAM. On the K10 the
+     * DVP camera driver needs roughly one full frame of internal DMA RAM
+     * for its own bounce buffer, which does not fit alongside a 153600-byte
+     * internal framebuffer. 64-byte alignment matches the PSRAM cache line
+     * so the panel IO DMA can read the pixels directly. */
+    s_display.framebuffer = esp_vision_memory_aligned_alloc_caps(64,
+                                                                 size,
+                                                                 MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (s_display.framebuffer == NULL) {
+        s_display.framebuffer = esp_vision_memory_aligned_alloc_caps(16,
+                                                                     size,
+                                                                     MALLOC_CAP_DMA | MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
+    }
+    if (s_display.framebuffer == NULL) {
+        s_display.framebuffer = esp_vision_memory_aligned_alloc_caps(16,
+                                                                     size,
+                                                                     MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
+    }
+#else
     /* Prefer internal DMA-capable RAM so the SPI driver transmits straight
      * from the framebuffer instead of bouncing every transaction through a
      * temporary internal copy. Fall back to the wider heaps only if needed. */
@@ -245,6 +269,7 @@ static esp_err_t esp_vision_display_alloc_framebuffer(uint32_t width, uint32_t h
                                                                      size,
                                                                      MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
     }
+#endif
     if (s_display.framebuffer == NULL) {
         // The P4X_EYE SPI panel can stage a non-DMA draw source into bounded
         // DMA transfers. Keep this fallback explicit because it may not meet
@@ -257,11 +282,13 @@ static esp_err_t esp_vision_display_alloc_framebuffer(uint32_t width, uint32_t h
 
     s_display.framebuffer_size = size;
     memset(s_display.framebuffer, 0, s_display.framebuffer_size);
-    ESP_LOGI(TAG, "framebuffer %p size=%u internal=%d dma=%d",
+    ESP_LOGI(TAG, "framebuffer %p size=%u internal=%d dma=%d internal_free=%u psram_free=%u",
              (void *)s_display.framebuffer,
              (unsigned int)size,
              esp_ptr_internal(s_display.framebuffer) ? 1 : 0,
-             esp_ptr_dma_capable(s_display.framebuffer) ? 1 : 0);
+             esp_ptr_dma_capable(s_display.framebuffer) ? 1 : 0,
+             (unsigned int)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+             (unsigned int)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
     return ESP_OK;
 }
 

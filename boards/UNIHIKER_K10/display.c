@@ -11,13 +11,16 @@
 #include "boardconfig.h"
 #include "driver/gpio.h"
 #include "driver/i2c.h"
+#include "driver/i2s_std.h"
 #include "driver/spi_master.h"
 #include "esp_check.h"
+#include "esp_heap_caps.h"
 #include "esp_lcd_ili9341.h"
 #include "esp_lcd_panel_interface.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -65,6 +68,7 @@ static const char *TAG = "k10_display";
 static bool s_i2c_ready;
 static bool s_expander_ready;
 static bool s_spi_ready;
+static i2s_chan_handle_t s_speaker_i2s;
 static uint8_t s_expander_output;
 
 static esp_lcd_panel_io_handle_t s_panel_io;
@@ -202,7 +206,8 @@ static esp_err_t k10_expander_init(void)
 
     /* Do not add the vendor's 0x2A amplifier write here: the XL9555 rejects
      * that command byte and the following port-0 restore can fail, aborting
-     * display initialization. Speaker quieting is handled by k10_speaker_quiet. */
+     * display initialization. Speaker quieting is handled by
+     * k10_speaker_silence() (also called from esp_vision_board_early_init). */
 
     s_expander_output = output;
     s_expander_ready = true;
@@ -212,19 +217,12 @@ static esp_err_t k10_expander_init(void)
 }
 
 /*
- * Hold the vendor speaker I2S pins low. ESP-VISION does not drive audio, and
- * leaving these pins floating lets the idle speaker amplifier pick up noise.
- * The K10 audio path uses I2S1 BCLK=GPIO0, WS=GPIO38, SD=GPIO45 (see the
- * vendor Speaker class). GPIO0/45 are strapping pins, so only touch them
- * after the boot ROM has sampled them.
+ * Fallback for when the I2S silence stream cannot be created: hold the
+ * vendor speaker I2S pins low. This alone does not mute the always-enabled
+ * NS4168 amplifier, so it only runs after k10_speaker_silence() fails.
  */
-static void k10_speaker_quiet(void)
+static void k10_speaker_pins_low(void)
 {
-    static bool s_speaker_quiet;
-    if (s_speaker_quiet) {
-        return;
-    }
-
     const gpio_config_t config = {
         .pin_bit_mask = (1ULL << ESP_VISION_K10_SPEAKER_SCK_PIN) |
                         (1ULL << ESP_VISION_K10_SPEAKER_WS_PIN) |
@@ -234,20 +232,111 @@ static void k10_speaker_quiet(void)
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
         .intr_type = GPIO_INTR_DISABLE,
     };
+    (void)gpio_config(&config);
     gpio_set_level((gpio_num_t)ESP_VISION_K10_SPEAKER_SCK_PIN, 0);
     gpio_set_level((gpio_num_t)ESP_VISION_K10_SPEAKER_WS_PIN, 0);
     gpio_set_level((gpio_num_t)ESP_VISION_K10_SPEAKER_SD_PIN, 0);
-    const esp_err_t err = gpio_config(&config);
-    if (err != ESP_OK) {
-        ESP_LOGW(TAG, "audio pin quiet failed: %s", esp_err_to_name(err));
-        return;
+}
+
+/*
+ * Keep the always-enabled NS4168 speaker amplifier silent.
+ *
+ * The schematic ties NS4168 CTRL to 3V3 (right channel, never shutdown), so
+ * there is no GPIO or expander bit that can disable the amplifier. The
+ * vendor Speaker class instead feeds I2S1 BCLK=GPIO0, LRCLK=GPIO38,
+ * SDATA=GPIO45. With BCLK/LRCLK stopped the amplifier amplifies floating
+ * noise loudly, so keep I2S1 transmitting valid Philips I2S frames carrying
+ * only digital zero samples forever. auto_clear makes the TX ISR zero each
+ * DMA buffer after it is sent, so no further writes are needed.
+ */
+static esp_err_t k10_speaker_silence(void)
+{
+    if (s_speaker_i2s != NULL) {
+        return ESP_OK;
     }
-    s_speaker_quiet = true;
+
+    const i2s_chan_config_t chan_config = {
+        .id = I2S_NUM_1,
+        .role = I2S_ROLE_MASTER,
+        .dma_desc_num = 4,
+        .dma_frame_num = 240,
+        .auto_clear = true, /* alias of auto_clear_after_cb */
+    };
+
+    i2s_chan_handle_t tx = NULL;
+    esp_err_t err = i2s_new_channel(&chan_config, &tx, NULL);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "speaker I2S channel alloc failed: %s", esp_err_to_name(err));
+        k10_speaker_pins_low();
+        return err;
+    }
+
+    const i2s_std_config_t std_config = {
+        .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(16000),
+        .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT,
+                                                        I2S_SLOT_MODE_STEREO),
+        .gpio_cfg = {
+            .mclk = I2S_GPIO_UNUSED,
+            .bclk = (gpio_num_t)ESP_VISION_K10_SPEAKER_SCK_PIN,
+            .ws = (gpio_num_t)ESP_VISION_K10_SPEAKER_WS_PIN,
+            .dout = (gpio_num_t)ESP_VISION_K10_SPEAKER_SD_PIN,
+            .din = I2S_GPIO_UNUSED,
+            .invert_flags = {
+                .mclk_inv = false,
+                .bclk_inv = false,
+                .ws_inv = false,
+            },
+        },
+    };
+    err = i2s_channel_init_std_mode(tx, &std_config);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "speaker I2S init failed: %s", esp_err_to_name(err));
+        (void)i2s_del_channel(tx);
+        k10_speaker_pins_low();
+        return err;
+    }
+
+    /* Large enough to fill all four DMA buffers (4 * 240 stereo frames *
+     * 4 bytes = 3840 bytes); preload stops once every descriptor is full. */
+    static const uint8_t zero_samples[4096];
+    size_t preloaded = 0;
+    err = i2s_channel_preload_data(tx, zero_samples, sizeof(zero_samples), &preloaded);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "speaker I2S preload skipped: %s", esp_err_to_name(err));
+    }
+    err = i2s_channel_enable(tx);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "speaker I2S enable failed: %s", esp_err_to_name(err));
+        (void)i2s_del_channel(tx);
+        k10_speaker_pins_low();
+        return err;
+    }
+
+    s_speaker_i2s = tx;
+    ESP_LOGI(TAG, "speaker amp held silent by I2S zero stream (%u bytes preloaded)",
+             (unsigned int)preloaded);
+    return ESP_OK;
+}
+
+/*
+ * Run at the very start of app_main(), before MicroPython, USB, the LCD
+ * backlight or the camera add load. This silences the speaker amplifier as
+ * early as possible and records why the chip last reset so a boot loop can
+ * be diagnosed from the serial log.
+ */
+void esp_vision_board_early_init(void)
+{
+    ESP_LOGI(TAG, "early init: reset reason=%d internal free=%u largest=%u psram free=%u",
+             (int)esp_reset_reason(),
+             (unsigned int)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+             (unsigned int)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+             (unsigned int)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    (void)k10_speaker_silence();
 }
 
 esp_err_t esp_vision_k10_board_init(void)
 {
-    k10_speaker_quiet();
+    (void)k10_speaker_silence();
     return k10_expander_init();
 }
 
@@ -481,7 +570,7 @@ static esp_err_t k10_panel_init_sequence(esp_lcd_panel_io_handle_t io)
         return ret;
     }
 
-    /* Vendor rot=2: BGR | MY | MX = 0xC8 */
+    /* Vendor rot=2: BGR | MY = 0x88 (Ili9341_hw.apply_rotation(2)). */
     uint8_t madctl = 0;
     if (ESP_VISION_LCD_MIRROR_Y)  madctl |= ILI9341_MADCTL_MY;
     if (ESP_VISION_LCD_MIRROR_X)  madctl |= ILI9341_MADCTL_MX;
@@ -538,6 +627,9 @@ esp_err_t esp_vision_board_display_init_panel(uint32_t width,
         .user_ctx = NULL,
         .lcd_cmd_bits = ESP_VISION_LCD_CMD_BITS,
         .lcd_param_bits = ESP_VISION_LCD_PARAM_BITS,
+        /* The framebuffer lives in PSRAM; let the SPI DMA read it directly
+         * instead of bouncing each 32 KiB chunk through internal RAM. */
+        .flags.psram_dma_direct = true,
     };
     esp_lcd_panel_io_handle_t io = NULL;
     esp_err_t ret = esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)ESP_VISION_LCD_SPI_HOST,

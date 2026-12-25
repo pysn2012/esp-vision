@@ -82,8 +82,9 @@
 #define ESP_VISION_K10_EXPANDER_LCD_BL              (1 << 0)
 #define ESP_VISION_K10_EXPANDER_CAMERA_RST          (1 << 1)
 
-/* Vendor speaker I2S1 pins (unused by ESP-VISION; held low to keep the
- * idle audio amplifier quiet). */
+/* Vendor speaker I2S1 pins. ESP-VISION keeps these fed with valid I2S zero
+ * samples (see k10_speaker_silence()) so the always-enabled NS4168 amplifier
+ * stays muted instead of amplifying floating-pin noise. */
 #define ESP_VISION_K10_SPEAKER_SCK_PIN              (0)
 #define ESP_VISION_K10_SPEAKER_WS_PIN               (38)
 #define ESP_VISION_K10_SPEAKER_SD_PIN               (45)
@@ -106,10 +107,12 @@
 
 /* Panel orientation and colour tuning.
  *
- * Matches the K10 vendor firmware: rotation 2 (inverted portrait) means
- * MADCTL MY|MX plus BGR (0xC8), no display inversion.
- * Vendor ili9xxx.py: ST77XX_MADCTL_ROTS[2] = BGR | MY | MX = 0xC8. */
-#define ESP_VISION_LCD_MIRROR_X                     (1)
+ * The K10 vendor firmware applies rotation 2 through
+ * Ili9341_hw.apply_rotation(2) (ili9xxx.py), which writes MADCTL
+ * _MADCTL_BGR | _MADCTL_ROTS[2] = BGR | MY = 0x88: row order is inverted,
+ * column order is not, and red/blue are swapped.
+ * Do not add MX here; 0xC8 would mirror the panel horizontally. */
+#define ESP_VISION_LCD_MIRROR_X                     (0)
 #define ESP_VISION_LCD_MIRROR_Y                     (1)
 #define ESP_VISION_LCD_SWAP_XY                      (0)
 #define ESP_VISION_LCD_INVERT_COLOR                 (0)
@@ -117,6 +120,12 @@
 
 /* ILI9341 expects RGB565 MSB first; imlib stores native little-endian. */
 #define ESP_VISION_LCD_SWAP_BYTES                   (1)
+
+/* Keep the 153600-byte portrait framebuffer in PSRAM so the internal DMA
+ * heap stays available to the GC2145 DVP camera driver. The K10 panel IO
+ * sets psram_dma_direct so SPI DMA reads the PSRAM buffer without bounce
+ * copies; internal DMA RAM remains the fallback if PSRAM is unavailable. */
+#define ESP_VISION_LCD_FRAMEBUFFER_IN_PSRAM         (1)
 
 /* SD card configuration (SPI3, shared with the font chip). */
 #define ESP_VISION_SDCARD_MOUNT_PATH                "/sdcard"

@@ -393,8 +393,14 @@ void boardctrl_startup(void)
     }
 }
 
+MP_WEAK void esp_vision_board_early_init(void)
+{
+    /* Boards without an early power/audio hook use this empty default. */
+}
+
 void MICROPY_ESP_IDF_ENTRY(void)
 {
+    esp_vision_board_early_init();
     MICROPY_BOARD_STARTUP();
 
     xTaskCreatePinnedToCore(mp_task,

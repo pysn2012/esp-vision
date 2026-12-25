@@ -24,6 +24,35 @@ except Exception as exc:
     while True:
         time.sleep(1)
 
+# Boot status splash: makes bring-up state visible on the panel even when no
+# serial console is attached. Remove once K10 bring-up settles.
+try:
+    import machine
+    _reset_names = {
+        machine.PWRON_RESET: "POWERON/BROWNOUT",
+        machine.HARD_RESET: "HARD/PANIC",
+        machine.WDT_RESET: "WDT",
+        machine.DEEPSLEEP_RESET: "DEEPSLEEP",
+        machine.SOFT_RESET: "SOFT",
+    }
+    _reset = _reset_names.get(machine.reset_cause(), str(machine.reset_cause()))
+except Exception:
+    _reset = "?"
+try:
+    splash = image.Image(lcd.width(), lcd.height(), image.RGB565)
+    splash.draw_rectangle(0, 0, splash.width(), splash.height(),
+                          color=(8, 16, 32), fill=True)
+    splash.draw_string(12, 40, "ESP-VISION", color=(255, 255, 255), scale=2)
+    splash.draw_string(12, 82, "UNIHIKER K10", color=(96, 200, 255), scale=1)
+    splash.draw_string(12, 112, "display ok", color=(96, 255, 128), scale=2)
+    splash.draw_string(12, 152, "reset: " + _reset, color=(255, 220, 96), scale=1)
+    splash.draw_string(12, 182, "starting camera...", color=(200, 200, 200), scale=1)
+    lcd.write(splash, fit=False)
+    time.sleep_ms(1500)
+except Exception as exc:
+    print("Splash failed:", exc)
+    sys.print_exception(exc)
+
 try:
     sensor.reset()
     sensor.set_pixformat(sensor.RGB565)

@@ -10,9 +10,9 @@ import sys
 import time
 
 # The GC2145 streams landscape QVGA (320x240) while the K10 panel is portrait
-# (240x320). Rotating the preview by 90 degrees fills the panel; use 270 if the
-# picture is upside down.
-PREVIEW_ROTATION = 90
+# (240x320). Rotating the preview by 270 degrees (90 degrees counter-clockwise)
+# fills the panel upright; use 90 if the picture is upside down.
+PREVIEW_ROTATION = 270
 
 print("ESP-VISION UNIHIKER K10 ready")
 
@@ -86,15 +86,15 @@ README_TXT = """\
 ESP-VISION UNIHIKER K10
 
 The default main.py starts a live camera preview. The GC2145 streams landscape
-QVGA (320x240); the preview uses lcd.write(..., rotation=90) to fill the
-portrait 240x320 ILI9341 panel. If the picture is upside down, change
-PREVIEW_ROTATION to 270.
+QVGA (320x240); the preview uses lcd.write(..., rotation=270) (90 degrees
+counter-clockwise) to fill the portrait 240x320 ILI9341 panel upright. If the
+picture is upside down, change PREVIEW_ROTATION to 90.
 
 Expected board behavior:
 - The LCD shows a full-screen upright camera image.
 - RED must look red and BLUE must look blue; otherwise report the boardconfig
   colour-order or byte-swap setting.
-- The USB CDC REPL prints "Camera OK: 320x240, live preview rotation=90".
+- The USB CDC REPL prints "Camera OK: 320x240, live preview rotation=270".
 - img.flush() publishes JPEG preview frames to the host when the ESP-VISION
   plugin or debug.capture_frame/capture_screen is connected.
 - If camera initialization fails, the LCD shows "CAMERA ERROR" with the reason.

@@ -133,7 +133,7 @@ Artifact 包含以下文件，其中 ``<rev>`` 是提交 SHA 的前七个字符�
 - 扬声器保持静音；没有巨大噪声或反复重启。
 - LCD 显示约 1.5 秒的启动画面，包含 ``ESP-VISION``、``UNIHIKER K10``、``display ok`` 和复位原因，例如 ``reset: POWERON/BROWNOUT``。
 - 随后 LCD 显示实时摄像头预览，填满竖屏，画面正向，红色物体显示为红色，蓝色物体显示为蓝色。
-- USB CDC REPL 打印 ``ESP-VISION UNIHIKER K10 ready`` 和 ``Camera OK: 320x240, live preview rotation=90``。
+- USB CDC REPL 打印 ``ESP-VISION UNIHIKER K10 ready`` 和 ``Camera OK: 320x240, live preview rotation=270``。
 
 如果相关引脚可访问，ESP-IDF 启动日志会输出到 UART0（GPIO43 TX、GPIO44 RX，115200 8N1）。关键日志行包括：
 
@@ -167,7 +167,7 @@ framebuffer 行中的 ``internal=0`` 表明 153600 字节的 LCD 帧缓冲位于
 
 默认应用以 ``MAIN_PY`` 的形式保存在 ``boards/UNIHIKER_K10/board_inisetup.py`` 中，并冻结进固件。首次启动时，``py_inisetup.py`` 仅在 ``/main.py`` 不存在时将其写入 ``/main.py``。
 
-- ``PREVIEW_ROTATION = 90`` 将横向 QVGA 画面旋转以填满竖屏。如果画面上下颠倒，将其改为 ``270``；有效值为 ``0``、``90``、``180`` 和 ``270``。
+- ``PREVIEW_ROTATION = 270`` 将横向 QVGA 画面逆时针旋转 90° 以正向填满竖屏。如果画面上下颠倒，将其改为 ``90``；有效值为 ``0``、``90``、``180`` 和 ``270``。
 - 使用 ``sensor.set_hmirror()`` 和 ``sensor.set_vflip()`` 可独立于预览旋转修正镜像画面。
 - ``lcd.write(img, rotation=PREVIEW_ROTATION, fit=True)`` 负责缩放和旋转画面；``img.flush()`` 向已连接的主机发布 JPEG 预览帧，没有主机订阅时会立即返回。
 - 启动画面是移植阶段的辅助手段，移植稳定后可从 ``MAIN_PY`` 中移除。
@@ -239,7 +239,7 @@ GC2145 将横向 QVGA RGB565 帧输出到 PSRAM。其 XCLK 运行在 15 MHz，�
    * - 红色和蓝色互换
      - 检查面板的 ``ESP_VISION_LCD_BGR_ORDER`` 和 MADCTL ``0x88``，以及摄像头的 ``ESP_VISION_K10_CAMERA_SWAP_RGB565``。
    * - 画面上下颠倒或镜像
-     - 上下颠倒时将 ``PREVIEW_ROTATION`` 设为 ``270``；镜像时使用 ``sensor.set_hmirror()`` 或 ``sensor.set_vflip()``。
+     - ``PREVIEW_ROTATION`` 默认为 ``270`` 以获得正向预览；如果画面上下颠倒则设为 ``90``，镜像时使用 ``sensor.set_hmirror()`` 或 ``sensor.set_vflip()``。
    * - ``display.Display()`` 抛出异常
      - 检查扩展器日志和 I2C 接线。厂商的 ``0x2A`` 扩展器写入会被 XL9535 拒绝，不得重新加入。
    * - 烧录后仍运行旧应用

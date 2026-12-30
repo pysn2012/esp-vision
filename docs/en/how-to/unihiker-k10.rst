@@ -133,7 +133,7 @@ After flashing, the board resets and runs ``/main.py``. A healthy boot shows the
 - The speaker stays silent; there is no loud noise or reboot loop.
 - The LCD shows a splash screen for about 1.5 seconds with ``ESP-VISION``, ``UNIHIKER K10``, ``display ok`` and the reset cause, for example ``reset: POWERON/BROWNOUT``.
 - The LCD then shows the live camera preview filling the portrait panel, upright, with red objects looking red and blue objects looking blue.
-- The USB CDC REPL prints ``ESP-VISION UNIHIKER K10 ready`` and ``Camera OK: 320x240, live preview rotation=90``.
+- The USB CDC REPL prints ``ESP-VISION UNIHIKER K10 ready`` and ``Camera OK: 320x240, live preview rotation=270``.
 
 The ESP-IDF boot log is written to UART0 (GPIO43 TX, GPIO44 RX, 115200 8N1) when those pins are accessible. The important lines are:
 
@@ -167,7 +167,7 @@ Default Application and Tuning
 
 The default application is stored in ``boards/UNIHIKER_K10/board_inisetup.py`` as ``MAIN_PY`` and is frozen into the firmware. On first boot, ``py_inisetup.py`` copies it to ``/main.py`` only if ``/main.py`` does not exist.
 
-- ``PREVIEW_ROTATION = 90`` rotates the landscape QVGA frame to fill the portrait panel. Change it to ``270`` if the picture is upside down; valid values are ``0``, ``90``, ``180`` and ``270``.
+- ``PREVIEW_ROTATION = 270`` rotates the landscape QVGA frame 90° counter-clockwise to fill the portrait panel upright. Change it to ``90`` if the picture is upside down; valid values are ``0``, ``90``, ``180`` and ``270``.
 - Use ``sensor.set_hmirror()`` and ``sensor.set_vflip()`` to correct a mirrored image independently of the preview rotation.
 - ``lcd.write(img, rotation=PREVIEW_ROTATION, fit=True)`` scales and rotates the frame; ``img.flush()`` publishes JPEG preview frames to a connected host and returns immediately when no host is subscribed.
 - The boot splash is a bring-up aid and can be removed from ``MAIN_PY`` once the port is stable.
@@ -239,7 +239,7 @@ Troubleshooting
    * - Red and blue are swapped
      - Check ``ESP_VISION_LCD_BGR_ORDER`` and MADCTL ``0x88`` for the panel, and ``ESP_VISION_K10_CAMERA_SWAP_RGB565`` for the camera.
    * - Image is upside down or mirrored
-     - Set ``PREVIEW_ROTATION`` to ``270`` for upside down; use ``sensor.set_hmirror()`` or ``sensor.set_vflip()`` for mirroring.
+     - ``PREVIEW_ROTATION`` defaults to ``270`` for an upright preview; set it to ``90`` if the picture is upside down, and use ``sensor.set_hmirror()`` or ``sensor.set_vflip()`` for mirroring.
    * - ``display.Display()`` raises an error
      - Check the expander log and I2C wiring. The vendor ``0x2A`` expander write is rejected by the XL9535 and must not be re-added.
    * - The old application still runs after flashing

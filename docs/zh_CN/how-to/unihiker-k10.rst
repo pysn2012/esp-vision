@@ -12,8 +12,8 @@ UNIHIKER K10 固件指南
 - 摄像头：GC2145 200 万像素 DVP 传感器，QVGA（320x240）RGB565 采集。
 - 显示屏：ILI9341 240x320 竖屏 LCD，SPI2，40 MHz。
 - 音频：NS4168 I2S 功放，没有软件关断；固件通过持续输出 I2S 零数据流使其保持静音。
-- 已验证构建：``feat/k10`` 上的 ``1f05da9``。LCD 正常显示实时摄像头预览，扬声器保持静音；之前的反复重启、条纹显示和巨大噪声均已消失。
-- 主机传输：仅 USB CDC（TinyUSB）。本次移植未启用 Wi-Fi/TCP、UVC、H.264、RTSP、SD 卡、蓝牙和 ESP-NOW。
+- 已验证构建：``feat/k10`` 上的 ``1f05da9``。LCD 正常显示实时摄像头预览，扬声器保持静音；之前的反复重启、条纹显示和巨大噪声均已消失。预览旋转修复和 USB CDC+MSC 复合设备修复已由 CI 构建，等待 K10 硬件验证。
+- 主机传输：TinyUSB 复合设备，CDC 用于主机传输/REPL，MSC 用于复制模型和文件的 FAT 盘（``ESP_FLASH``）。本次移植未启用 Wi-Fi/TCP、UVC、H.264、RTSP、SD 卡、蓝牙和 ESP-NOW。
 
 将项目迁移到另一台电脑
 ------------------------------------
@@ -76,7 +76,7 @@ Artifact 包含以下文件，其中 ``<rev>`` 是提交 SHA 的前七个字符�
    * - ``SHA256SUMS``
      - Artifact 文件的 SHA-256 校验和。
 
-工作流还会校验关键 sdkconfig 值：ESP32-S3 目标、16 MiB Flash、自定义分区表、Octal PSRAM、GC2145 支持、旧版 SCCB I2C 驱动、USB OTG 支持，以及 GPIO19/20 上不启用 USB-Serial/JTAG 控制台。
+工作流还会校验关键 sdkconfig 值：ESP32-S3 目标、16 MiB Flash、自定义分区表、Octal PSRAM、GC2145 支持、旧版 SCCB I2C 驱动、USB OTG 支持，以及 GPIO19/20 上不启用 USB-Serial/JTAG 控制台。此外，它还会检查应用程序镜像中是否存在 CDC 和 ``UNIHIKER K10 Flash`` 的 MSC 字符串，并在存在 UVC 相机字符串 ``ESP-VISION Camera`` 时失败。
 
 本地构建（可选）
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -105,7 +105,7 @@ Artifact 包含以下文件，其中 ``<rev>`` 是提交 SHA 的前七个字符�
 烧录开发板
 ---------------
 
-1. 使用 USB-C 数据线将 K10 连接到电脑。开发板会枚举为原生 USB CDC 设备，VID 为 ``303A``，PID 为 ``1001``；在 Windows 上会显示为 COM 端口，无需额外驱动。
+1. 使用 USB-C 数据线将 K10 连接到电脑。开发板会枚举为原生 USB 复合设备，VID 为 ``303A``，PID 为 ``1001``：一个用于主机传输/REPL 的 CDC 串口，以及一个名为 ``ESP_FLASH`` 的 MSC 磁盘。在 Windows 上，CDC 功能会显示为 COM 端口，无需额外驱动。
 2. 查找端口：Windows 上为 ``COMx``，Linux 上为 ``/dev/ttyACM0``，macOS 上为 ``/dev/cu.usbmodem*``。
 3. 校验下载文件，并将合并镜像烧录到偏移 ``0x0``：
 
@@ -146,6 +146,7 @@ Artifact 包含以下文件，其中 ``<rev>`` 是提交 SHA 的前七个字符�
    esp_vision_display: framebuffer ... size=153600 internal=0 dma=1 ...
    esp_vision_camera: camera init: internal free=... largest=... dma largest=... psram free=...
    esp_vision_camera: camera init ok: ...
+   [esp-vision] USB MSC LUN0 (ESP_FLASH): ready=1, writer=available
    [esp-vision] camera started: sensor=0x2145 ... output=320x240 ...
 
 framebuffer 行中的 ``internal=0`` 表明 153600 字节的 LCD 帧缓冲位于 PSRAM，从而为摄像头保留内部 DMA RAM。
@@ -161,6 +162,17 @@ framebuffer 行中的 ``internal=0`` 表明 153600 字节的 LCD 帧缓冲位于
    lcd.deinit()
 
 二维码和 AprilTag 示例分别为 ``example/04-Barcodes/find_qrcodes.py`` 和 ``example/05-Feature-Detection/find_apriltags.py``。它们使用 ``sensor.snapshot()``、``img.find_qrcodes()`` 或 ``img.find_apriltags()`` 以及 ``img.flush()``，不依赖 LCD。停止预览后，可在 REPL 中运行它们，或复制到 ``/main.py``。
+
+U 盘与模型传输
+----------------------------
+
+本次移植中 K10 没有 SD 卡槽，因此模型和其他文件存放在片内 Flash FAT 分区。USB 复合设备将该分区暴露为名为 ``ESP_FLASH`` 的大容量存储盘，同时由 CDC 承载主机传输和 REPL。固件将同一文件系统挂载在 ``/`` 和 ``/flash``，因此磁盘根目录就是 Python 的根目录。
+
+1. 使用 USB-C 数据线连接 K10，等待 Windows、macOS 或 Linux 枚举出 CDC 端口和 ``ESP_FLASH`` 卷。盘符或挂载路径由主机分配；该卷约有 9 MB 空间。
+2. 将 ``.espdl`` 或 ``.tflite`` 文件复制到磁盘根目录。例如，将仓库中的 ``models/espdet/pico/face/espdet_pico_224_224_face.espdl`` 复制到该磁盘。
+3. 在 Python 中使用 ``/flash/<file>``，例如 ``espdl.ESPDet("/flash/espdet_pico_224_224_face.espdl", score=0.5, nms=0.7)``。仓库示例使用 ``/sdcard/...`` 路径；在 K10 上请改为 ``/flash/...``。
+4. 避免主机和 Python 同时写入。磁盘挂载期间读取模型没有问题，但不要让主机和正在运行的 Python 脚本同时编辑同一文件。脚本需要写文件前，请停止主机端复制或安全弹出磁盘。
+5. 如果未出现 ``ESP_FLASH`` 磁盘，请在 REPL 中按 Ctrl-C 中断预览并运行 ``import storage; print(storage.status("flash"))``。结果应显示 ``state='ready'`` 和 ``mounted=True``。如果 Flash 未挂载，或写入器因残留 NVS 状态被隔离，请使用 ``esptool erase_flash`` 擦除 Flash，重新烧录合并镜像，并在 Windows 磁盘管理中检查是否有未分配盘符的卷。UART 日志行 ``USB MSC LUN0 (ESP_FLASH): ready=...`` 会报告相同的就绪状态。
 
 默认应用与调优
 ------------------------------
@@ -246,6 +258,8 @@ GC2145 将横向 QVGA RGB565 帧输出到 PSRAM。其 XCLK 运行在 15 MHz，�
      - ``/main.py`` 已存在。擦除 Flash 后重新烧录，或通过 REPL 删除 ``/main.py``。
    * - 没有出现 USB 端口
      - 使用 USB-C 数据线，而不是仅充电线。Windows 上查找 VID ``303A`` 和 PID ``1001``。如果开发板处于下载模式，会枚举为 Espressif USB 设备。
+   * - 没有出现 ``ESP_FLASH`` 磁盘
+     - Flash 分区未挂载、残留的 NVS 写入器门控将其隔离，或主机未分配盘符。检查 ``storage.status("flash")`` 和 UART 的 ``USB MSC LUN0`` 日志，在设备管理器中确认 VID ``303A``/PID ``1001``，并在磁盘管理中分配盘符。必要时擦除 Flash 后重新烧录。旧版 K10 构建默认启用 UVC（PID ``0x1021``）；当前构建仅使用 CDC+MSC。
    * - 找不到 CI artifact
      - Artifact 在 14 天后过期。请在 Actions 页面重新运行工作流，或向 ``feat/k10`` 推送新提交。
 
@@ -287,7 +301,7 @@ K10 工作遵循按任务推进的流程：CI 必须通过，变更必须在 K10
    * - ``overlay/micropython/ports/esp32/esp32_common.cmake``
      - 将 ``esp_driver_i2s`` 加入 ESP-IDF 组件。
    * - ``.github/workflows/firmware-unihiker-k10.yml``
-     - K10 CI 构建、sdkconfig 断言和 artifact 打包。
+     - K10 CI 构建、sdkconfig 与 USB 复合设备断言和 artifact 打包。
    * - ``docs/en/how-to/unihiker-k10.rst``、``docs/zh_CN/how-to/unihiker-k10.rst``
      - 本指南的英文和中文版本。
    * - ``docs/board_model.py``

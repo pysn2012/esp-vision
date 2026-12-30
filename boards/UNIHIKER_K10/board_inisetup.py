@@ -97,6 +97,10 @@ Expected board behavior:
 - The USB CDC REPL prints "Camera OK: 320x240, live preview rotation=270".
 - img.flush() publishes JPEG preview frames to the host when the ESP-VISION
   plugin or debug.capture_frame/capture_screen is connected.
+- The USB connection enumerates as a COM port (CDC) plus a removable FAT drive
+  named ESP_FLASH (MSC). Copy .espdl/.tflite models to the drive root and load
+  them as /flash/<name>, for example /flash/espdet_pico_224_224_face.espdl.
+  The examples use /sdcard paths; change them to /flash on the K10.
 - If camera initialization fails, the LCD shows "CAMERA ERROR" with the reason.
 
 Tuning:

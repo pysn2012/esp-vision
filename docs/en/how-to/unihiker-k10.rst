@@ -12,8 +12,8 @@ Current Status
 - Camera: GC2145 2 MP DVP sensor, QVGA (320x240) RGB565 capture.
 - Display: ILI9341 240x320 portrait LCD on SPI2 at 40 MHz.
 - Audio: NS4168 I2S amplifier with no software shutdown; firmware keeps it silent with a continuous I2S zero stream.
-- Verified build: ``1f05da9`` on ``feat/k10``. The LCD shows the live camera preview and the speaker stays silent; the earlier reboot loop, striped display and loud noise are gone.
-- Host transport: USB CDC (TinyUSB) only. Wi-Fi/TCP, UVC, H.264, RTSP, SD card, Bluetooth and ESP-NOW are disabled in this bring-up.
+- Verified build: ``1f05da9`` on ``feat/k10``. The LCD shows the live camera preview and the speaker stays silent; the earlier reboot loop, striped display and loud noise are gone. The preview rotation fix and the USB CDC+MSC composite fix are built by CI and await K10 hardware verification.
+- Host transport: USB composite (TinyUSB) with CDC for the host transport/REPL and MSC for a FAT drive (``ESP_FLASH``) used to copy models and files. Wi-Fi/TCP, UVC, H.264, RTSP, SD card, Bluetooth and ESP-NOW are disabled in this bring-up.
 
 Move the Project to Another Computer
 ------------------------------------
@@ -76,7 +76,7 @@ The artifact contains the following files, where ``<rev>`` is the first seven ch
    * - ``SHA256SUMS``
      - SHA-256 checksums for the artifact files.
 
-The workflow also asserts the critical sdkconfig values: ESP32-S3 target, 16 MiB flash, custom partition table, octal PSRAM, GC2145 support, legacy SCCB I2C driver, USB OTG support, and no USB-Serial/JTAG console on GPIO19/20.
+The workflow also asserts the critical sdkconfig values: ESP32-S3 target, 16 MiB flash, custom partition table, octal PSRAM, GC2145 support, legacy SCCB I2C driver, USB OTG support, and no USB-Serial/JTAG console on GPIO19/20. In addition, it checks the application image for the CDC and ``UNIHIKER K10 Flash`` MSC strings and fails if the UVC camera string ``ESP-VISION Camera`` is present.
 
 Local build (optional)
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -105,7 +105,7 @@ The English and Chinese pages must stay line-for-line parallel. After editing do
 Flash the Board
 ---------------
 
-1. Connect the K10 to the computer with a USB-C data cable. The board exposes a native USB CDC device with VID ``303A`` and PID ``1001``; on Windows it appears as a COM port without a separate driver.
+1. Connect the K10 to the computer with a USB-C data cable. The board exposes a native USB composite device with VID ``303A`` and PID ``1001``: a CDC serial port for the host transport/REPL and an MSC drive named ``ESP_FLASH``. On Windows the CDC function appears as a COM port without a separate driver.
 2. Find the port: ``COMx`` on Windows, ``/dev/ttyACM0`` on Linux, or ``/dev/cu.usbmodem*`` on macOS.
 3. Verify the download and flash the merged image at offset ``0x0``:
 
@@ -146,6 +146,7 @@ The ESP-IDF boot log is written to UART0 (GPIO43 TX, GPIO44 RX, 115200 8N1) when
    esp_vision_display: framebuffer ... size=153600 internal=0 dma=1 ...
    esp_vision_camera: camera init: internal free=... largest=... dma largest=... psram free=...
    esp_vision_camera: camera init ok: ...
+   [esp-vision] USB MSC LUN0 (ESP_FLASH): ready=1, writer=available
    [esp-vision] camera started: sensor=0x2145 ... output=320x240 ...
 
 ``internal=0`` in the framebuffer line confirms that the 153600-byte LCD framebuffer is in PSRAM, leaving internal DMA RAM for the camera.
@@ -161,6 +162,17 @@ To check the Python modules, interrupt the running preview with Ctrl-C in the RE
    lcd.deinit()
 
 The QR code and AprilTag examples are ``example/04-Barcodes/find_qrcodes.py`` and ``example/05-Feature-Detection/find_apriltags.py``. They use ``sensor.snapshot()``, ``img.find_qrcodes()`` or ``img.find_apriltags()`` and ``img.flush()``; they do not require the LCD. Run them from the REPL or copy them to ``/main.py`` after stopping the preview.
+
+USB Drive and Model Transfer
+----------------------------
+
+The K10 has no SD slot in this build, so models and other files live on the internal Flash FAT partition. The USB composite exposes that partition as a mass-storage drive named ``ESP_FLASH`` while CDC carries the host transport and REPL. The firmware mounts the same filesystem at ``/`` and ``/flash``, so the drive root is the Python root.
+
+1. Connect the K10 with a USB-C data cable and wait for Windows, macOS or Linux to enumerate the CDC port and the ``ESP_FLASH`` volume. The drive letter or mount path is assigned by the host; the volume has about 9 MB of space.
+2. Copy ``.espdl`` or ``.tflite`` files to the drive root. For example, copy ``models/espdet/pico/face/espdet_pico_224_224_face.espdl`` from the repository to the drive.
+3. Use ``/flash/<file>`` in Python, for example ``espdl.ESPDet("/flash/espdet_pico_224_224_face.espdl", score=0.5, nms=0.7)``. The repository examples use ``/sdcard/...`` paths; change them to ``/flash/...`` on the K10.
+4. Keep host and Python writes separate. Reading a model while the drive is mounted is fine, but do not edit the same files from the host and a running Python script at the same time. Stop host copies or safely eject the drive before a script writes files.
+5. If no ``ESP_FLASH`` drive appears, interrupt the preview with Ctrl-C and run ``import storage; print(storage.status("flash"))`` in the REPL. The result should report ``state='ready'`` and ``mounted=True``. If Flash is not mounted or the writer is quarantined by stale NVS state, erase the flash with ``esptool erase_flash``, flash the merged image again, and check Windows Disk Management for an unassigned drive letter. The UART line ``USB MSC LUN0 (ESP_FLASH): ready=...`` reports the same readiness.
 
 Default Application and Tuning
 ------------------------------
@@ -246,6 +258,8 @@ Troubleshooting
      - ``/main.py`` already exists. Erase the flash and reflash, or remove ``/main.py`` over the REPL.
    * - No USB port appears
      - Use a USB-C data cable, not a charge-only cable. On Windows look for VID ``303A`` and PID ``1001``. If the board is in download mode, it enumerates as an Espressif USB device.
+   * - No ``ESP_FLASH`` drive
+     - The Flash partition is unmounted, a stale NVS writer gate quarantined it, or the host has not assigned a drive letter. Check ``storage.status("flash")`` and the UART ``USB MSC LUN0`` line, verify VID ``303A``/PID ``1001`` in Device Manager, and assign a letter in Disk Management. If needed, erase flash and reflash. Older K10 builds enabled UVC by default (PID ``0x1021``); the current build uses CDC+MSC only.
    * - CI artifact is missing
      - Artifacts expire after 14 days. Re-run the workflow from the Actions page or push a new commit to ``feat/k10``.
 
@@ -287,7 +301,7 @@ Repository Map
    * - ``overlay/micropython/ports/esp32/esp32_common.cmake``
      - Adds ``esp_driver_i2s`` to the ESP-IDF components.
    * - ``.github/workflows/firmware-unihiker-k10.yml``
-     - K10 CI build, sdkconfig assertions and artifact packaging.
+     - K10 CI build, sdkconfig and USB composite assertions, and artifact packaging.
    * - ``docs/en/how-to/unihiker-k10.rst``, ``docs/zh_CN/how-to/unihiker-k10.rst``
      - This guide in English and Chinese.
    * - ``docs/board_model.py``

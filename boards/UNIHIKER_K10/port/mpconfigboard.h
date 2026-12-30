@@ -20,13 +20,9 @@
 #define MICROPY_HW_ENABLE_UART_REPL (0)
 
 #define MICROPY_HW_USB_MSC (1)
-
-#ifndef MICROPY_HW_USB_UVC_ENABLE_TARGET_MODES
-#define MICROPY_HW_USB_UVC_ENABLE_TARGET_MODES (0)
-#endif
-#define MICROPY_HW_USB_UVC_TARGET_MODE_LIST(X) \
-    X(1, 320, 240, 49152, 3, 333333, 500000, 1000000) \
-    X(2, 240, 240, 49152, 3, 333333, 500000, 1000000)
+// Keep the K10 composite to CDC + MSC. UVC is not part of this bring-up and
+// would otherwise default to enabled in shared/tinyusb/tusb_config.h.
+#define MICROPY_HW_USB_UVC (0)
 #define MICROPY_HW_USB_MSC_INTERFACE_STRING "UNIHIKER K10 Flash"
 #define MICROPY_HW_USB_MSC_INQUIRY_VENDOR_STRING "ESPVIS"
 #define MICROPY_HW_USB_MSC_INQUIRY_REVISION_STRING "1.00"

@@ -45,6 +45,22 @@ jobs:
           export PATH="$PWD/.ci-bin:$PATH"
           idf.py --board UNIHIKER_K10 build 2>&1 | tee build.log
 
+      - name: Verify USB composite (CDC + MSC, no UVC)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+
+          image = Path("build/UNIHIKER_K10/idf5.5/esp-vision.bin").read_bytes()
+          for text in (b"ESP-VISION CDC", b"UNIHIKER K10 Flash", b"ESP_FLASH"):
+              if text not in image:
+                  raise SystemExit(f"missing expected USB string: {text!r}")
+          if b"ESP-VISION Camera" in image:
+              raise SystemExit("UVC interface is compiled in; K10 exposes CDC + MSC only")
+          print("USB composite: CDC + MSC present, UVC absent")
+          PY
+
       - name: Merge flashable firmware
         shell: bash
         run: |

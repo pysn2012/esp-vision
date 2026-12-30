@@ -86,6 +86,7 @@
 #include "uvc.h"
 #include "py_uvc.h"
 #include "storage.h"
+#include "storage_writer.h"
 #include "usb_auto_download.h"
 
 #if defined(ESP_VISION_ENABLE_IRISFW) && ESP_VISION_ENABLE_IRISFW
@@ -110,6 +111,24 @@ typedef struct _native_code_node_t {
 static native_code_node_t *native_code_head = NULL;
 
 static void esp_native_code_free_all(void);
+
+#if MICROPY_HW_ENABLE_USBDEV && MICROPY_HW_USB_MSC
+static const char *storage_writer_mode_name(esp_vision_storage_writer_mode_t mode)
+{
+    switch (mode) {
+    case ESP_VISION_STORAGE_WRITER_AVAILABLE:
+        return "available";
+    case ESP_VISION_STORAGE_WRITER_HELD:
+        return "held";
+    case ESP_VISION_STORAGE_WRITER_HANDOFF_READY:
+        return "handoff_ready";
+    case ESP_VISION_STORAGE_WRITER_QUARANTINED:
+        return "quarantined";
+    default:
+        return "unknown";
+    }
+}
+#endif
 
 int vprintf_null(const char *format, va_list ap)
 {
@@ -239,6 +258,18 @@ soft_reset:
                                    esp_vision_storage_status_message(status.state));
         }
     }
+    #if MICROPY_HW_ENABLE_USBDEV && MICROPY_HW_USB_MSC
+    {
+        esp_vision_storage_writer_status_t writer;
+        esp_err_t writer_ret = esp_vision_msc_writer_status(ESP_VISION_STORAGE_VOLUME_FLASH, &writer);
+        bool lun_ready = esp_vision_storage_flash_is_mounted() &&
+                         esp_vision_storage_flash_block_count() != 0 &&
+                         esp_vision_msc_writer_host_ready(0);
+        esp_vision_debug_printf("[esp-vision] USB MSC LUN0 (ESP_FLASH): ready=%d, writer=%s\n",
+                                lun_ready,
+                                writer_ret == ESP_OK ? storage_writer_mode_name(writer.mode) : "unavailable");
+    }
+    #endif
     fb_alloc_init0();
     mp_obj_list_append(mp_sys_path, MP_OBJ_NEW_QSTR(MP_QSTR__slash_lib));
     readline_init0();

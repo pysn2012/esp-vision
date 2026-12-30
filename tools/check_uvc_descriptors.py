@@ -340,6 +340,10 @@ def source_check(root):
             require(enable in (None, 0), "template board must not enable target modes")
             require(body is None, "template board must not claim camera target modes")
             continue
+        # Boards that compile UVC out (for example CDC+MSC-only bring-up
+        # targets) have no UVC descriptor or mode table to validate.
+        if int_define(header, "MICROPY_HW_USB_UVC") == 0:
+            continue
         require(enable == 0, f"{board_name}: unverified target modes must stay disabled by default")
         if board_name in UNVERIFIED_NO_PROFILE_BOARDS:
             require(body is None,

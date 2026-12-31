@@ -12,7 +12,7 @@ Current Status
 - Camera: GC2145 2 MP DVP sensor, QVGA (320x240) RGB565 capture.
 - Display: ILI9341 240x320 portrait LCD on SPI2 at 40 MHz.
 - Audio: NS4168 I2S amplifier with no software shutdown; firmware keeps it silent with a continuous I2S zero stream.
-- Verified build: ``1f05da9`` on ``feat/k10``. The LCD shows the live camera preview and the speaker stays silent; the earlier reboot loop, striped display and loud noise are gone. The preview rotation fix and the USB CDC+MSC composite fix are built by CI and await K10 hardware verification.
+- Verified build: ``1f05da9`` on ``feat/k10``. The LCD shows the live camera preview and the speaker stays silent; the earlier reboot loop, striped display and loud noise are gone. Hardware testing confirmed the default preview orientation is wrong (the picture must be rotated 90° clockwise to match the scene), so this revision switches the default rotation to 180° and adds self-recovery for the USB drive writer state; it awaits K10 hardware verification.
 - Host transport: USB composite (TinyUSB) with CDC for the host transport/REPL and MSC for a FAT drive (``ESP_FLASH``) used to copy models and files. Wi-Fi/TCP, UVC, H.264, RTSP, SD card, Bluetooth and ESP-NOW are disabled in this bring-up.
 
 Move the Project to Another Computer
@@ -132,8 +132,8 @@ After flashing, the board resets and runs ``/main.py``. A healthy boot shows the
 
 - The speaker stays silent; there is no loud noise or reboot loop.
 - The LCD shows a splash screen for about 1.5 seconds with ``ESP-VISION``, ``UNIHIKER K10``, ``display ok`` and the reset cause, for example ``reset: POWERON/BROWNOUT``.
-- The LCD then shows the live camera preview filling the portrait panel, upright, with red objects looking red and blue objects looking blue.
-- The USB CDC REPL prints ``ESP-VISION UNIHIKER K10 ready`` and ``Camera OK: 320x240, live preview rotation=270``.
+- The LCD then shows the live camera preview upright in a centred 240x180 landscape strip with black bars above and below (the GC2145 FOV is landscape while the panel is portrait); red objects look red and blue objects look blue.
+- The USB CDC REPL prints ``ESP-VISION UNIHIKER K10 ready`` and ``Camera OK: 320x240, live preview rotation=180``.
 
 The ESP-IDF boot log is written to UART0 (GPIO43 TX, GPIO44 RX, 115200 8N1) when those pins are accessible. The important lines are:
 
@@ -172,14 +172,14 @@ The K10 has no SD slot in this build, so models and other files live on the inte
 2. Copy ``.espdl`` or ``.tflite`` files to the drive root. For example, copy ``models/espdet/pico/face/espdet_pico_224_224_face.espdl`` from the repository to the drive.
 3. Use ``/flash/<file>`` in Python, for example ``espdl.ESPDet("/flash/espdet_pico_224_224_face.espdl", score=0.5, nms=0.7)``. The repository examples use ``/sdcard/...`` paths; change them to ``/flash/...`` on the K10.
 4. Keep host and Python writes separate. Reading a model while the drive is mounted is fine, but do not edit the same files from the host and a running Python script at the same time. Stop host copies or safely eject the drive before a script writes files.
-5. If no ``ESP_FLASH`` drive appears, interrupt the preview with Ctrl-C and run ``import storage; print(storage.status("flash"))`` in the REPL. The result should report ``state='ready'`` and ``mounted=True``. If Flash is not mounted or the writer is quarantined by stale NVS state, erase the flash with ``esptool erase_flash``, flash the merged image again, and check Windows Disk Management for an unassigned drive letter. The UART line ``USB MSC LUN0 (ESP_FLASH): ready=...`` reports the same readiness.
+5. If no ``ESP_FLASH`` drive appears, interrupt the preview with Ctrl-C and run ``import storage; print(storage.status("flash"))`` in the REPL. The result should report ``state='ready'`` and ``mounted=True``. Since this build, the firmware auto-recovers interrupted host leases and stale writer state at every boot (the UART prints ``interrupted host lease recovered`` or ``quarantined writer state recovered``), so the USB drive no longer disappears permanently because of stale NVS state. If the drive still does not appear, the UART line ``USB MSC LUN0 (ESP_FLASH): ready=...`` reports readiness and the writer mode; report that line together with the ``storage.status`` output.
 
 Default Application and Tuning
 ------------------------------
 
 The default application is stored in ``boards/UNIHIKER_K10/board_inisetup.py`` as ``MAIN_PY`` and is frozen into the firmware. On first boot, ``py_inisetup.py`` copies it to ``/main.py`` only if ``/main.py`` does not exist.
 
-- ``PREVIEW_ROTATION = 270`` rotates the landscape QVGA frame 90° counter-clockwise to fill the portrait panel upright. Change it to ``90`` if the picture is upside down; valid values are ``0``, ``90``, ``180`` and ``270``.
+- ``PREVIEW_ROTATION = 180`` un-rotates the GC2145 default output, which is mounted 180° relative to the board. The preview appears upright as a centred 240x180 landscape strip with black bars - the sensor FOV is landscape and a portrait panel cannot be filled without distorting or transposing the scene. Change it to ``0`` if the picture is upside down; ``90`` and ``270`` transpose the frame to fill the whole panel but show the scene sideways; valid values are ``0``, ``90``, ``180`` and ``270``.
 - Use ``sensor.set_hmirror()`` and ``sensor.set_vflip()`` to correct a mirrored image independently of the preview rotation.
 - ``lcd.write(img, rotation=PREVIEW_ROTATION, fit=True)`` scales and rotates the frame; ``img.flush()`` publishes JPEG preview frames to a connected host and returns immediately when no host is subscribed.
 - The boot splash is a bring-up aid and can be removed from ``MAIN_PY`` once the port is stable.
@@ -251,7 +251,7 @@ Troubleshooting
    * - Red and blue are swapped
      - Check ``ESP_VISION_LCD_BGR_ORDER`` and MADCTL ``0x88`` for the panel, and ``ESP_VISION_K10_CAMERA_SWAP_RGB565`` for the camera.
    * - Image is upside down or mirrored
-     - ``PREVIEW_ROTATION`` defaults to ``270`` for an upright preview; set it to ``90`` if the picture is upside down, and use ``sensor.set_hmirror()`` or ``sensor.set_vflip()`` for mirroring.
+     - ``PREVIEW_ROTATION`` defaults to ``180`` for an upright preview (centred 240x180 with black bars); set it to ``0`` if the picture is upside down, and use ``sensor.set_hmirror()`` or ``sensor.set_vflip()`` for mirroring.
    * - ``display.Display()`` raises an error
      - Check the expander log and I2C wiring. The vendor ``0x2A`` expander write is rejected by the XL9535 and must not be re-added.
    * - The old application still runs after flashing
@@ -259,14 +259,14 @@ Troubleshooting
    * - No USB port appears
      - Use a USB-C data cable, not a charge-only cable. On Windows look for VID ``303A`` and PID ``1001``. If the board is in download mode, it enumerates as an Espressif USB device.
    * - No ``ESP_FLASH`` drive
-     - The Flash partition is unmounted, a stale NVS writer gate quarantined it, or the host has not assigned a drive letter. Check ``storage.status("flash")`` and the UART ``USB MSC LUN0`` line, verify VID ``303A``/PID ``1001`` in Device Manager, and assign a letter in Disk Management. If needed, erase flash and reflash. Older K10 builds enabled UVC by default (PID ``0x1021``); the current build uses CDC+MSC only.
+     - The Flash partition is unmounted, or the host has not assigned a drive letter. Check ``storage.status("flash")`` and the UART ``USB MSC LUN0`` line, verify VID ``303A``/PID ``1001`` in Device Manager, and assign a letter in Disk Management. Stale writer gate state is now recovered automatically at every boot. Older K10 builds enabled UVC by default (PID ``0x1021``); the current build uses CDC+MSC only.
    * - CI artifact is missing
      - Artifacts expire after 14 days. Re-run the workflow from the Actions page or push a new commit to ``feat/k10``.
 
 Versioning and Backups
 ----------------------
 
-The K10 work follows a per-task workflow: CI must be green, the change must be verified on the K10, and only then is a version tag and backup created. Existing tags are ``v0.4-alpha`` (``32903c1``), ``v0.4.1-alpha`` (``4ddc129``) and ``v0.5-alpha`` (``ad5789d``). Build ``1f05da9`` is verified on hardware and is the candidate for the next tag.
+The K10 work follows a per-task workflow: CI must be green, the change must be verified on the K10, and only then is a version tag and backup created. Existing tags are ``v0.4-alpha`` (``32903c1``), ``v0.4.1-alpha`` (``4ddc129``) and ``v0.5-alpha`` (``ad5789d``). Build ``1f05da9`` is verified on hardware (display and audio work; preview orientation pending correction); the current branch head carries the 180° preview rotation fix and the USB drive writer self-recovery, and becomes the next tag candidate once verified on hardware.
 
 Keep release backups outside the repository, for example in a sibling ``esp-vision-releases/<tag>/`` directory, with the source archive, the downloaded CI artifact and a short ``BACKUP.txt`` recording the tag, commit, build result and hardware verification. To create a tag after verification:
 

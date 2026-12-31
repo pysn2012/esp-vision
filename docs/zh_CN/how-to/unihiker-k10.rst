@@ -12,7 +12,7 @@ UNIHIKER K10 固件指南
 - 摄像头：GC2145 200 万像素 DVP 传感器，QVGA（320x240）RGB565 采集。
 - 显示屏：ILI9341 240x320 竖屏 LCD，SPI2，40 MHz。
 - 音频：NS4168 I2S 功放，没有软件关断；固件通过持续输出 I2S 零数据流使其保持静音。
-- 已验证构建：``feat/k10`` 上的 ``1f05da9``。LCD 正常显示实时摄像头预览，扬声器保持静音；之前的反复重启、条纹显示和巨大噪声均已消失。预览旋转修复和 USB CDC+MSC 复合设备修复已由 CI 构建，等待 K10 硬件验证。
+- 已验证构建：``feat/k10`` 上的 ``1f05da9``。LCD 正常显示实时摄像头预览，扬声器保持静音；之前的反复重启、条纹显示和巨大噪声均已消失。硬件实测确认默认预览方向不正确（画面需顺时针旋转 90° 才与实际一致），本次修订将默认旋转改为 180° 并加入 USB 盘写入器状态的自恢复，等待 K10 硬件验证。
 - 主机传输：TinyUSB 复合设备，CDC 用于主机传输/REPL，MSC 用于复制模型和文件的 FAT 盘（``ESP_FLASH``）。本次移植未启用 Wi-Fi/TCP、UVC、H.264、RTSP、SD 卡、蓝牙和 ESP-NOW。
 
 将项目迁移到另一台电脑
@@ -132,8 +132,9 @@ Artifact 包含以下文件，其中 ``<rev>`` 是提交 SHA 的前七个字符�
 
 - 扬声器保持静音；没有巨大噪声或反复重启。
 - LCD 显示约 1.5 秒的启动画面，包含 ``ESP-VISION``、``UNIHIKER K10``、``display ok`` 和复位原因，例如 ``reset: POWERON/BROWNOUT``。
-- 随后 LCD 显示实时摄像头预览，填满竖屏，画面正向，红色物体显示为红色，蓝色物体显示为蓝色。
-- USB CDC REPL 打印 ``ESP-VISION UNIHIKER K10 ready`` 和 ``Camera OK: 320x240, live preview rotation=270``。
+- LCD 显示约 1.5 秒的启动画面，包含 ``ESP-VISION``、``UNIHIKER K10``、``display ok`` 和复位原因，例如 ``reset: POWERON/BROWNOUT``。
+- 随后 LCD 显示实时摄像头预览：画面正向，位于屏幕中央的 240x180 横向区域内，上下各有黑边（GC2145 视场为横向，面板为竖屏）；红色物体显示为红色，蓝色物体显示为蓝色。
+- USB CDC REPL 打印 ``ESP-VISION UNIHIKER K10 ready`` 和 ``Camera OK: 320x240, live preview rotation=180``。
 
 如果相关引脚可访问，ESP-IDF 启动日志会输出到 UART0（GPIO43 TX、GPIO44 RX，115200 8N1）。关键日志行包括：
 
@@ -172,14 +173,14 @@ U 盘与模型传输
 2. 将 ``.espdl`` 或 ``.tflite`` 文件复制到磁盘根目录。例如，将仓库中的 ``models/espdet/pico/face/espdet_pico_224_224_face.espdl`` 复制到该磁盘。
 3. 在 Python 中使用 ``/flash/<file>``，例如 ``espdl.ESPDet("/flash/espdet_pico_224_224_face.espdl", score=0.5, nms=0.7)``。仓库示例使用 ``/sdcard/...`` 路径；在 K10 上请改为 ``/flash/...``。
 4. 避免主机和 Python 同时写入。磁盘挂载期间读取模型没有问题，但不要让主机和正在运行的 Python 脚本同时编辑同一文件。脚本需要写文件前，请停止主机端复制或安全弹出磁盘。
-5. 如果未出现 ``ESP_FLASH`` 磁盘，请在 REPL 中按 Ctrl-C 中断预览并运行 ``import storage; print(storage.status("flash"))``。结果应显示 ``state='ready'`` 和 ``mounted=True``。如果 Flash 未挂载，或写入器因残留 NVS 状态被隔离，请使用 ``esptool erase_flash`` 擦除 Flash，重新烧录合并镜像，并在 Windows 磁盘管理中检查是否有未分配盘符的卷。UART 日志行 ``USB MSC LUN0 (ESP_FLASH): ready=...`` 会报告相同的就绪状态。
+5. 如果未出现 ``ESP_FLASH`` 磁盘，请在 REPL 中按 Ctrl-C 中断预览并运行 ``import storage; print(storage.status("flash"))``。结果应显示 ``state='ready'`` 和 ``mounted=True``。从本次构建起，固件在每次启动时会自动恢复中断的主机租约和残留的写入器状态（UART 会打印 ``interrupted host lease recovered`` 或 ``quarantined writer state recovered``），因此 USB 盘不再因残留 NVS 状态而永久消失。如果磁盘仍未出现，UART 日志行 ``USB MSC LUN0 (ESP_FLASH): ready=...`` 会报告就绪状态和写入器模式，请把该行连同 ``storage.status`` 输出一起反馈。
 
 默认应用与调优
 ------------------------------
 
 默认应用以 ``MAIN_PY`` 的形式保存在 ``boards/UNIHIKER_K10/board_inisetup.py`` 中，并冻结进固件。首次启动时，``py_inisetup.py`` 仅在 ``/main.py`` 不存在时将其写入 ``/main.py``。
 
-- ``PREVIEW_ROTATION = 270`` 将横向 QVGA 画面逆时针旋转 90° 以正向填满竖屏。如果画面上下颠倒，将其改为 ``90``；有效值为 ``0``、``90``、``180`` 和 ``270``。
+- ``PREVIEW_ROTATION = 180`` 将 GC2145 的默认输出（相对板卡正向旋转了 180°）转正。画面在竖屏上显示为 240x180 的居中横向区域，上下有黑边——传感器视场为横向，竖屏面板无法在保持画面方向的同时全屏填充。如果画面上下颠倒，将其改为 ``0``；``90`` 和 ``270`` 会转置画面以填满整屏，但场景会横躺着；有效值为 ``0``、``90``、``180`` 和 ``270``。
 - 使用 ``sensor.set_hmirror()`` 和 ``sensor.set_vflip()`` 可独立于预览旋转修正镜像画面。
 - ``lcd.write(img, rotation=PREVIEW_ROTATION, fit=True)`` 负责缩放和旋转画面；``img.flush()`` 向已连接的主机发布 JPEG 预览帧，没有主机订阅时会立即返回。
 - 启动画面是移植阶段的辅助手段，移植稳定后可从 ``MAIN_PY`` 中移除。
@@ -251,7 +252,7 @@ GC2145 将横向 QVGA RGB565 帧输出到 PSRAM。其 XCLK 运行在 15 MHz，�
    * - 红色和蓝色互换
      - 检查面板的 ``ESP_VISION_LCD_BGR_ORDER`` 和 MADCTL ``0x88``，以及摄像头的 ``ESP_VISION_K10_CAMERA_SWAP_RGB565``。
    * - 画面上下颠倒或镜像
-     - ``PREVIEW_ROTATION`` 默认为 ``270`` 以获得正向预览；如果画面上下颠倒则设为 ``90``，镜像时使用 ``sensor.set_hmirror()`` 或 ``sensor.set_vflip()``。
+     - ``PREVIEW_ROTATION`` 默认为 ``180`` 以获得正向预览（居中 240x180，上下黑边）；如果画面上下颠倒则设为 ``0``，镜像时使用 ``sensor.set_hmirror()`` 或 ``sensor.set_vflip()``。
    * - ``display.Display()`` 抛出异常
      - 检查扩展器日志和 I2C 接线。厂商的 ``0x2A`` 扩展器写入会被 XL9535 拒绝，不得重新加入。
    * - 烧录后仍运行旧应用
@@ -259,14 +260,14 @@ GC2145 将横向 QVGA RGB565 帧输出到 PSRAM。其 XCLK 运行在 15 MHz，�
    * - 没有出现 USB 端口
      - 使用 USB-C 数据线，而不是仅充电线。Windows 上查找 VID ``303A`` 和 PID ``1001``。如果开发板处于下载模式，会枚举为 Espressif USB 设备。
    * - 没有出现 ``ESP_FLASH`` 磁盘
-     - Flash 分区未挂载、残留的 NVS 写入器门控将其隔离，或主机未分配盘符。检查 ``storage.status("flash")`` 和 UART 的 ``USB MSC LUN0`` 日志，在设备管理器中确认 VID ``303A``/PID ``1001``，并在磁盘管理中分配盘符。必要时擦除 Flash 后重新烧录。旧版 K10 构建默认启用 UVC（PID ``0x1021``）；当前构建仅使用 CDC+MSC。
+     - Flash 分区未挂载，或主机未分配盘符。检查 ``storage.status("flash")`` 和 UART 的 ``USB MSC LUN0`` 日志，在设备管理器中确认 VID ``303A``/PID ``1001``，并在磁盘管理中分配盘符。残留的写入器门控状态已在每次启动时自动恢复。旧版 K10 构建默认启用 UVC（PID ``0x1021``）；当前构建仅使用 CDC+MSC。
    * - 找不到 CI artifact
      - Artifact 在 14 天后过期。请在 Actions 页面重新运行工作流，或向 ``feat/k10`` 推送新提交。
 
 版本与备份
 ----------------------
 
-K10 工作遵循按任务推进的流程：CI 必须通过，变更必须在 K10 上验证，之后才创建版本标签和备份。现有标签为 ``v0.4-alpha``（``32903c1``）、``v0.4.1-alpha``（``4ddc129``）和 ``v0.5-alpha``（``ad5789d``）。构建 ``1f05da9`` 已通过硬件验证，是下一个标签的候选版本。
+K10 工作遵循按任务推进的流程：CI 必须通过，变更必须在 K10 上验证，之后才创建版本标签和备份。现有标签为 ``v0.4-alpha``（``32903c1``）、``v0.4.1-alpha``（``4ddc129``）和 ``v0.5-alpha``（``ad5789d``）。构建 ``1f05da9`` 已通过硬件验证（显示与音频正常，预览方向待修正）；当前分支头部包含预览旋转 180° 修正与 USB 盘写入器自恢复，验证通过后即为下一个标签的候选版本。
 
 将发布备份保存在仓库之外，例如同级的 ``esp-vision-releases/<tag>/`` 目录，包含源码归档、下载的 CI artifact，以及记录标签、提交、构建结果和硬件验证情况的简短 ``BACKUP.txt``。验证通过后创建标签：
 

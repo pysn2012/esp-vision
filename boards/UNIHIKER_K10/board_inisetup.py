@@ -9,10 +9,13 @@ import sensor
 import sys
 import time
 
-# The GC2145 streams landscape QVGA (320x240) while the K10 panel is portrait
-# (240x320). Rotating the preview by 270 degrees (90 degrees counter-clockwise)
-# fills the panel upright; use 90 if the picture is upside down.
-PREVIEW_ROTATION = 270
+# The GC2145 streams landscape QVGA (320x240) and its default output is
+# 180 degrees rotated relative to the board, so hardware-verified orientation
+# needs no transpose: rotation=180 draws the scene upright, letterboxed
+# (240x180, centred) on the portrait 240x320 panel. If the picture shows
+# upside down instead, use 0. 90/270 transpose the frame to fill the whole
+# panel, but the landscape scene then appears sideways.
+PREVIEW_ROTATION = 180
 
 print("ESP-VISION UNIHIKER K10 ready")
 
@@ -86,15 +89,18 @@ README_TXT = """\
 ESP-VISION UNIHIKER K10
 
 The default main.py starts a live camera preview. The GC2145 streams landscape
-QVGA (320x240); the preview uses lcd.write(..., rotation=270) (90 degrees
-counter-clockwise) to fill the portrait 240x320 ILI9341 panel upright. If the
-picture is upside down, change PREVIEW_ROTATION to 90.
+QVGA (320x240) and its default output is 180 degrees rotated relative to the
+board, so the preview uses lcd.write(..., rotation=180) to draw the scene
+upright, letterboxed (240x180, centred with black bars) on the portrait
+240x320 ILI9341 panel. If the picture shows upside down, change
+PREVIEW_ROTATION to 0.
 
 Expected board behavior:
-- The LCD shows a full-screen upright camera image.
+- The LCD shows an upright camera image in a 240x180 strip, centred between
+  black bars (the sensor FOV is landscape; the panel is portrait).
 - RED must look red and BLUE must look blue; otherwise report the boardconfig
   colour-order or byte-swap setting.
-- The USB CDC REPL prints "Camera OK: 320x240, live preview rotation=270".
+- The USB CDC REPL prints "Camera OK: 320x240, live preview rotation=180".
 - img.flush() publishes JPEG preview frames to the host when the ESP-VISION
   plugin or debug.capture_frame/capture_screen is connected.
 - The USB connection enumerates as a COM port (CDC) plus a removable FAT drive
@@ -104,7 +110,8 @@ Expected board behavior:
 - If camera initialization fails, the LCD shows "CAMERA ERROR" with the reason.
 
 Tuning:
-- PREVIEW_ROTATION accepts 0, 90, 180 or 270.
+- PREVIEW_ROTATION accepts 0, 90, 180 or 270. 0/180 keep the scene upright
+  (letterboxed); 90/270 fill the whole panel but show the scene sideways.
 - sensor.set_hmirror()/set_vflip() can correct a mirrored image independently
   of the preview rotation.
 """

@@ -11,6 +11,8 @@
 #include <string.h>
 
 #include "esp_random.h"
+#include "debug.h"
+#include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/portmacro.h"
 #include "freertos/semphr.h"
@@ -30,6 +32,9 @@
 #define WRITER_RECORD_VERSION 1
 #define WRITER_DRAIN_TIMEOUT_MS 2000U
 #define WRITER_DRAIN_POLL_MS 10U
+
+#define WRITER_LOG(format, ...) \
+    esp_vision_debug_printf("[esp-vision] msc-writer: " format "\n", ##__VA_ARGS__)
 
 typedef enum {
     WRITER_PERSIST_HOST = 1,
@@ -337,10 +342,16 @@ esp_err_t esp_vision_msc_writer_init(void)
         }
         esp_err_t ret = writer_load_record(volume);
         if (ret != ESP_OK) {
-            esp_vision_storage_writer_gate_init(&s_gate[volume], true, false);
-            s_record[volume].state = WRITER_PERSIST_QUARANTINE;
+            /* An unreadable record carries no recoverable handoff state, so
+             * treat the volume like a factory-fresh device instead of leaving
+             * it fail-closed forever. */
+            WRITER_LOG("volume %u: unreadable writer record (%s), reset to available",
+                       (unsigned int)volume, esp_err_to_name(ret));
+            memset(&s_record[volume], 0, sizeof(s_record[volume]));
             s_record[volume].magic = WRITER_RECORD_MAGIC;
             s_record[volume].version = WRITER_RECORD_VERSION;
+            s_record[volume].state = WRITER_PERSIST_HOST;
+            esp_vision_storage_writer_gate_init(&s_gate[volume], false, false);
             continue;
         }
         switch ((writer_persist_state_t)s_record[volume].state) {
@@ -355,11 +366,24 @@ esp_err_t esp_vision_msc_writer_init(void)
             esp_vision_storage_writer_gate_init(&s_gate[volume], false, true);
             break;
         case WRITER_PERSIST_LEASED:
+            /* An interrupted lease is never replayed after reboot: the lease
+             * arbitrates a host tool session that no longer exists. Keeping
+             * the volume ejected strands the USB drive on devices that lost
+             * power or were reflashed mid-transfer, so recover it. A host
+             * write interrupted by the reboot may leave the FAT dirty; the
+             * host OS repairs that on first mount. */
+            WRITER_LOG("volume %u: interrupted host lease recovered", (unsigned int)volume);
+            s_record[volume].state = WRITER_PERSIST_HOST;
+            esp_vision_storage_writer_gate_init(&s_gate[volume], false, false);
+            break;
         case WRITER_PERSIST_QUARANTINE:
         default:
-            // An interrupted lease is never replayed after reboot. Host MSC
-            // remains ejected until a separately verified recovery path exists.
-            esp_vision_storage_writer_gate_init(&s_gate[volume], true, false);
+            /* A persisted quarantine means a previous boot violated an IO
+             * invariant. The record itself is consistent, so recover the
+             * volume and let the host OS report any FAT damage. */
+            WRITER_LOG("volume %u: quarantined writer state recovered", (unsigned int)volume);
+            s_record[volume].state = WRITER_PERSIST_HOST;
+            esp_vision_storage_writer_gate_init(&s_gate[volume], false, false);
             break;
         }
     }

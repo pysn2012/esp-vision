@@ -9,13 +9,14 @@ import sensor
 import sys
 import time
 
-# The GC2145 streams landscape QVGA (320x240) and its default output is
-# 180 degrees rotated relative to the board, so hardware-verified orientation
-# needs no transpose: rotation=180 draws the scene upright, letterboxed
-# (240x180, centred) on the portrait 240x320 panel. If the picture shows
-# upside down instead, use 0. 90/270 transpose the frame to fill the whole
-# panel, but the landscape scene then appears sideways.
-PREVIEW_ROTATION = 180
+# The GC2145 outputs a native 240x320 portrait window on this board (see
+# ESP_VISION_K10_CAMERA_PORTRAIT), so each frame fills the panel 1:1 without
+# scaling and the sensor's default orientation is upright. If your unit shows
+# the picture upside down use 180. With ESP_VISION_K10_CAMERA_PORTRAIT=0 the
+# sensor streams landscape 320x240 instead: 0/180 then draw an upright
+# letterboxed 240x180 strip, while 90/270 transpose the frame to fill the
+# panel with the scene sideways.
+PREVIEW_ROTATION = 0
 
 print("ESP-VISION UNIHIKER K10 ready")
 
@@ -88,19 +89,19 @@ finally:
 README_TXT = """\
 ESP-VISION UNIHIKER K10
 
-The default main.py starts a live camera preview. The GC2145 streams landscape
-QVGA (320x240) and its default output is 180 degrees rotated relative to the
-board, so the preview uses lcd.write(..., rotation=180) to draw the scene
-upright, letterboxed (240x180, centred with black bars) on the portrait
-240x320 ILI9341 panel. If the picture shows upside down, change
-PREVIEW_ROTATION to 0.
+The default main.py starts a live camera preview. On this board the GC2145
+outputs a native 240x320 portrait window (a centred 3:4 crop of its array),
+so lcd.write(..., rotation=0, fit=True) draws each frame 1:1 over the whole
+240x320 ILI9341 panel with the scene upright. If the picture shows upside
+down, change PREVIEW_ROTATION to 180.
 
 Expected board behavior:
-- The LCD shows an upright camera image in a 240x180 strip, centred between
-  black bars (the sensor FOV is landscape; the panel is portrait).
+- The LCD shows a full-screen, upright camera image (the horizontal field of
+  view is cropped to the panel's 3:4 shape).
 - RED must look red and BLUE must look blue; otherwise report the boardconfig
   colour-order or byte-swap setting.
-- The USB CDC REPL prints "Camera OK: 320x240, live preview rotation=180".
+- The USB CDC REPL prints "Camera OK: 240x320, live preview rotation=0".
+- Ctrl-C in the REPL stops the preview; Ctrl-D soft-resets and restarts it.
 - img.flush() publishes JPEG preview frames to the host when the ESP-VISION
   plugin or debug.capture_frame/capture_screen is connected.
 - The USB connection enumerates as a COM port (CDC) plus a removable FAT drive
@@ -110,8 +111,9 @@ Expected board behavior:
 - If camera initialization fails, the LCD shows "CAMERA ERROR" with the reason.
 
 Tuning:
-- PREVIEW_ROTATION accepts 0, 90, 180 or 270. 0/180 keep the scene upright
-  (letterboxed); 90/270 fill the whole panel but show the scene sideways.
+- sensor.set_framesize(sensor.QVGA) selects 240x320 and sensor.QQVGA selects
+  120x160 on this board; sensor.width()/height() report the current size.
+- PREVIEW_ROTATION accepts 0, 90, 180 or 270; 90/270 transpose the frame.
 - sensor.set_hmirror()/set_vflip() can correct a mirrored image independently
   of the preview rotation.
 """

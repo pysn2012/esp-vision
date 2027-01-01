@@ -31,14 +31,39 @@
  * already installed port selected by ESP_VISION_CAMERA_SCCB_I2C_PORT.
  */
 #define ESP_VISION_CAMERA_SENSOR_ID                 (0x2145)
-#define ESP_VISION_CAMERA_RAW_INPUT_WIDTH           (320)
-#define ESP_VISION_CAMERA_RAW_INPUT_HEIGHT          (240)
-#define ESP_VISION_CAMERA_ACTIVE_INPUT_WIDTH        (320)
-#define ESP_VISION_CAMERA_ACTIVE_INPUT_HEIGHT       (240)
+
+/* Frame layout.
+ *
+ * The K10 panel is portrait (240x320) and the GC2145 is mounted with its
+ * long side across the panel width, so the stock landscape QVGA frame
+ * (320x240) can only be letterboxed or shown sideways. With
+ * ESP_VISION_K10_CAMERA_PORTRAIT the sensor crops a 3:4 window of its array
+ * and outputs it natively: QVGA becomes 240x320 and QQVGA 120x160, matching
+ * the panel 1:1 like the vendor K10 firmware. The pixel count equals the
+ * landscape sizes, so the esp32-camera DMA buffers stay unchanged; only the
+ * GC2145 window registers differ (see k10_gc2145_set_window()).
+ * Set to 0 for the stock landscape 320x240 / 160x120 frames. */
+#define ESP_VISION_K10_CAMERA_PORTRAIT              (1)
+#if ESP_VISION_K10_CAMERA_PORTRAIT
+#define ESP_VISION_CAMERA_OUTPUT_QQVGA_WIDTH        (120)
+#define ESP_VISION_CAMERA_OUTPUT_QQVGA_HEIGHT       (160)
+#define ESP_VISION_CAMERA_OUTPUT_QVGA_WIDTH         (240)
+#define ESP_VISION_CAMERA_OUTPUT_QVGA_HEIGHT        (320)
+#else
 #define ESP_VISION_CAMERA_OUTPUT_QQVGA_WIDTH        (160)
 #define ESP_VISION_CAMERA_OUTPUT_QQVGA_HEIGHT       (120)
 #define ESP_VISION_CAMERA_OUTPUT_QVGA_WIDTH         (320)
 #define ESP_VISION_CAMERA_OUTPUT_QVGA_HEIGHT        (240)
+#endif
+/* Landscape sizes esp32-camera allocates and reports for these framesizes. */
+#define ESP_VISION_CAMERA_DRIVER_QQVGA_WIDTH        (160)
+#define ESP_VISION_CAMERA_DRIVER_QQVGA_HEIGHT       (120)
+#define ESP_VISION_CAMERA_DRIVER_QVGA_WIDTH         (320)
+#define ESP_VISION_CAMERA_DRIVER_QVGA_HEIGHT        (240)
+#define ESP_VISION_CAMERA_RAW_INPUT_WIDTH           (ESP_VISION_CAMERA_OUTPUT_QVGA_WIDTH)
+#define ESP_VISION_CAMERA_RAW_INPUT_HEIGHT          (ESP_VISION_CAMERA_OUTPUT_QVGA_HEIGHT)
+#define ESP_VISION_CAMERA_ACTIVE_INPUT_WIDTH        (ESP_VISION_CAMERA_OUTPUT_QVGA_WIDTH)
+#define ESP_VISION_CAMERA_ACTIVE_INPUT_HEIGHT       (ESP_VISION_CAMERA_OUTPUT_QVGA_HEIGHT)
 #define ESP_VISION_CAMERA_BUFFER_COUNT              (2)
 #define ESP_VISION_CAMERA_SCCB_I2C_PORT             (0)
 #define ESP_VISION_CAMERA_SCCB_I2C_SCL_PIN          (-1)

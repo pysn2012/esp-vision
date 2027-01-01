@@ -9,10 +9,10 @@ Current Status
 --------------
 
 - Board: DFRobot UNIHIKER K10 (DFR0992), ESP32-S3-WROOM-1-N16R8 with 16 MiB flash and 8 MiB octal PSRAM.
-- Camera: GC2145 2 MP DVP sensor, QVGA (320x240) RGB565 capture.
+- Camera: GC2145 2 MP DVP sensor, native portrait window capture: QVGA (240x320) RGB565.
 - Display: ILI9341 240x320 portrait LCD on SPI2 at 40 MHz.
 - Audio: NS4168 I2S amplifier with no software shutdown; firmware keeps it silent with a continuous I2S zero stream.
-- Verified build: ``1f05da9`` on ``feat/k10``. The LCD shows the live camera preview and the speaker stays silent; the earlier reboot loop, striped display and loud noise are gone. Hardware testing confirmed the default preview orientation is wrong (the picture must be rotated 90° clockwise to match the scene), so this revision switches the default rotation to 180° and adds self-recovery for the USB drive writer state; it awaits K10 hardware verification.
+- Verified build: ``1f05da9`` on ``feat/k10``. The LCD shows the live camera preview and the speaker stays silent; the earlier reboot loop, striped display and loud noise are gone. Hardware testing of the later builds confirmed two remaining defects: a landscape QVGA frame can only be shown as a 240x180 strip or sideways, and Windows never mounted the ``ESP_FLASH`` drive because the ESP-IDF JTAG driver claimed its interface. The current branch head outputs a native 240x320 portrait window, defaults to ``PREVIEW_ROTATION = 0``, keeps Ctrl-C responsive during the preview and uses USB PID ``0x4003``; it awaits K10 hardware verification.
 - Host transport: USB composite (TinyUSB) with CDC for the host transport/REPL and MSC for a FAT drive (``ESP_FLASH``) used to copy models and files. Wi-Fi/TCP, UVC, H.264, RTSP, SD card, Bluetooth and ESP-NOW are disabled in this bring-up.
 
 Move the Project to Another Computer
@@ -105,15 +105,23 @@ The English and Chinese pages must stay line-for-line parallel. After editing do
 Flash the Board
 ---------------
 
-1. Connect the K10 to the computer with a USB-C data cable. The board exposes a native USB composite device with VID ``303A`` and PID ``1001``: a CDC serial port for the host transport/REPL and an MSC drive named ``ESP_FLASH``. On Windows the CDC function appears as a COM port without a separate driver.
+1. Connect the K10 to the computer with a USB-C data cable. The board exposes a native USB composite device with VID ``303A`` and PID ``4003``: a CDC serial port for the host transport/REPL and an MSC drive named ``ESP_FLASH``. On Windows the CDC function appears as a COM port without a separate driver.
 2. Find the port: ``COMx`` on Windows, ``/dev/ttyACM0`` on Linux, or ``/dev/cu.usbmodem*`` on macOS.
-3. Verify the download and flash the merged image at offset ``0x0``:
+3. Hand the running firmware over to the ROM bootloader. The firmware implements the USB reset protocol, but esptool only sends the USB-Serial/JTAG reset sequence by itself for PID ``0x1001``, so pass ``--before usb_reset``:
 
 .. code-block:: bash
 
-   python -m esptool --chip esp32s3 --port <PORT> --baud 460800 write_flash 0x0 esp-vision-UNIHIKER_K10-<rev>-firmware.bin
+   python -m esptool --chip esp32s3 --port <PORT> --before usb_reset --after no_reset chip_id
 
-On Linux/macOS, verify the checksums first with ``sha256sum -c SHA256SUMS``; on Windows use ``Get-FileHash``. The running firmware implements the USB reset protocol, so esptool normally resets the board into download mode automatically. If the board is blank or does not respond, hold the BOOT net (GPIO0) low while resetting or powering on, then release it.
+   The board restarts into download mode and the application port disappears, so esptool ends with a serial error after ``Connecting...``; that is expected. The ROM enumerates as ``USB JTAG/serial debug unit`` (VID ``303A``, PID ``1001``) on a different port. On Windows the new port may not appear while the old device node is still listed: restart that node, ``pnputil /restart-device "USB\VID_303A&PID_4003\<serial>"`` in an administrator prompt or disable and enable it in Device Manager, then look for the new port.
+
+4. Flash the merged image at offset ``0x0`` to the download-mode port without another reset (esptool v5 spells the options ``usb-reset``/``no-reset``/``write-flash``):
+
+.. code-block:: bash
+
+   python -m esptool --chip esp32s3 --port <ROM_PORT> --before no_reset --baud 460800 write_flash 0x0 esp-vision-UNIHIKER_K10-<rev>-firmware.bin
+
+On Linux/macOS, verify the checksums first with ``sha256sum -c SHA256SUMS``; on Windows use ``Get-FileHash``. If the board is blank or the hand-off does not reach download mode, hold the BOOT net (GPIO0) low while resetting or powering on, then release it, and continue with the second command.
 
 To flash the separate images instead, use the offsets from ``flasher_args.json``: bootloader at ``0x0``, partition table at ``0x8000`` and application at ``0x10000``. Never flash ``-app.bin`` at ``0x0``.
 
@@ -132,8 +140,9 @@ After flashing, the board resets and runs ``/main.py``. A healthy boot shows the
 
 - The speaker stays silent; there is no loud noise or reboot loop.
 - The LCD shows a splash screen for about 1.5 seconds with ``ESP-VISION``, ``UNIHIKER K10``, ``display ok`` and the reset cause, for example ``reset: POWERON/BROWNOUT``.
-- The LCD then shows the live camera preview upright in a centred 240x180 landscape strip with black bars above and below (the GC2145 FOV is landscape while the panel is portrait); red objects look red and blue objects look blue.
-- The USB CDC REPL prints ``ESP-VISION UNIHIKER K10 ready`` and ``Camera OK: 320x240, live preview rotation=180``.
+- The LCD then shows the live camera preview filling the portrait panel 1:1 with the scene upright (the GC2145 outputs a native 240x320 window, so the horizontal field of view is cropped to the panel's 3:4 shape); red objects look red and blue objects look blue.
+- The USB CDC REPL prints ``ESP-VISION UNIHIKER K10 ready`` and ``Camera OK: 240x320, live preview rotation=0``.
+- Ctrl-C in the REPL stops the preview and reaches the ``>>>`` prompt.
 
 The ESP-IDF boot log is written to UART0 (GPIO43 TX, GPIO44 RX, 115200 8N1) when those pins are accessible. The important lines are:
 
@@ -147,7 +156,8 @@ The ESP-IDF boot log is written to UART0 (GPIO43 TX, GPIO44 RX, 115200 8N1) when
    esp_vision_camera: camera init: internal free=... largest=... dma largest=... psram free=...
    esp_vision_camera: camera init ok: ...
    [esp-vision] USB MSC LUN0 (ESP_FLASH): ready=1, writer=available
-   [esp-vision] camera started: sensor=0x2145 ... output=320x240 ...
+   esp_vision_camera: GC2145 window 480x640 at +560+280, output 240x320
+   [esp-vision] camera started: sensor=0x2145 ... output=240x320 ... portrait
 
 ``internal=0`` in the framebuffer line confirms that the 153600-byte LCD framebuffer is in PSRAM, leaving internal DMA RAM for the camera.
 
@@ -166,22 +176,24 @@ The QR code and AprilTag examples are ``example/04-Barcodes/find_qrcodes.py`` an
 USB Drive and Model Transfer
 ----------------------------
 
-The K10 has no SD slot in this build, so models and other files live on the internal Flash FAT partition. The USB composite exposes that partition as a mass-storage drive named ``ESP_FLASH`` while CDC carries the host transport and REPL. The firmware mounts the same filesystem at ``/`` and ``/flash``, so the drive root is the Python root.
+The K10 has no SD slot in this build, so models and other files live on the internal Flash FAT partition. The USB composite exposes that partition as a mass-storage drive named ``ESP_FLASH`` while CDC carries the host transport and REPL. The firmware mounts the same filesystem at ``/`` and ``/flash``, so the drive root is the Python root. Windows binds drivers by VID, PID and interface number: with the ESP32-S3 ROM USB-Serial-JTAG PID ``0x1001`` the ESP-IDF ``idf-driver`` package installs a WinUSB driver (``USB JTAG debug unit``) for ``VID_303A&PID_1001&MI_02``, which is the ROM JTAG interface but also the MSC interface of this CDC+MSC composite, so no disk appeared. The board therefore enumerates with PID ``0x4003``.
 
 1. Connect the K10 with a USB-C data cable and wait for Windows, macOS or Linux to enumerate the CDC port and the ``ESP_FLASH`` volume. The drive letter or mount path is assigned by the host; the volume has about 9 MB of space.
 2. Copy ``.espdl`` or ``.tflite`` files to the drive root. For example, copy ``models/espdet/pico/face/espdet_pico_224_224_face.espdl`` from the repository to the drive.
 3. Use ``/flash/<file>`` in Python, for example ``espdl.ESPDet("/flash/espdet_pico_224_224_face.espdl", score=0.5, nms=0.7)``. The repository examples use ``/sdcard/...`` paths; change them to ``/flash/...`` on the K10.
 4. Keep host and Python writes separate. Reading a model while the drive is mounted is fine, but do not edit the same files from the host and a running Python script at the same time. Stop host copies or safely eject the drive before a script writes files.
-5. If no ``ESP_FLASH`` drive appears, interrupt the preview with Ctrl-C and run ``import storage; print(storage.status("flash"))`` in the REPL. The result should report ``state='ready'`` and ``mounted=True``. Since this build, the firmware auto-recovers interrupted host leases and stale writer state at every boot (the UART prints ``interrupted host lease recovered`` or ``quarantined writer state recovered``), so the USB drive no longer disappears permanently because of stale NVS state. If the drive still does not appear, the UART line ``USB MSC LUN0 (ESP_FLASH): ready=...`` reports readiness and the writer mode; report that line together with the ``storage.status`` output.
+5. If no ``ESP_FLASH`` drive appears, interrupt the preview with Ctrl-C and run ``import storage; print(storage.status("flash")}`` in the REPL. The result should report ``state='ready'`` and ``mounted=True``. The firmware auto-recovers interrupted host leases and stale writer state at every boot (the UART prints ``interrupted host lease recovered`` or ``quarantined writer state recovered``). On Windows check Device Manager: the ``UNIHIKER K10 Flash`` interface must use the USB mass-storage driver, not ``USB JTAG debug unit`` (WinUSB); that driver belongs to firmware with PID ``0x1001``, so flash the current build and remove the stale ``USB JTAG debug unit`` device instance if Windows keeps it. Otherwise the UART line ``USB MSC LUN0 (ESP_FLASH): ready=...`` reports readiness and the writer mode; report that line together with the ``storage.status`` output.
 
 Default Application and Tuning
 ------------------------------
 
 The default application is stored in ``boards/UNIHIKER_K10/board_inisetup.py`` as ``MAIN_PY`` and is frozen into the firmware. On first boot, ``py_inisetup.py`` copies it to ``/main.py`` only if ``/main.py`` does not exist.
 
-- ``PREVIEW_ROTATION = 180`` un-rotates the GC2145 default output, which is mounted 180° relative to the board. The preview appears upright as a centred 240x180 landscape strip with black bars - the sensor FOV is landscape and a portrait panel cannot be filled without distorting or transposing the scene. Change it to ``0`` if the picture is upside down; ``90`` and ``270`` transpose the frame to fill the whole panel but show the scene sideways; valid values are ``0``, ``90``, ``180`` and ``270``.
+- ``PREVIEW_ROTATION = 0`` draws the native 240x320 GC2145 window 1:1 over the panel; the sensor's default orientation is upright on this board. Set it to ``180`` if a unit shows the picture upside down; ``90`` and ``270`` transpose the frame; valid values are ``0``, ``90``, ``180`` and ``270``.
+- ``sensor.set_framesize(sensor.QVGA)`` selects 240x320 and ``sensor.QQVGA`` 120x160 on this board (``ESP_VISION_K10_CAMERA_PORTRAIT=1``); with ``ESP_VISION_K10_CAMERA_PORTRAIT=0`` the sensor streams the stock landscape 320x240 and 160x120 frames instead.
 - Use ``sensor.set_hmirror()`` and ``sensor.set_vflip()`` to correct a mirrored image independently of the preview rotation.
-- ``lcd.write(img, rotation=PREVIEW_ROTATION, fit=True)`` scales and rotates the frame; ``img.flush()`` publishes JPEG preview frames to a connected host and returns immediately when no host is subscribed.
+- ``lcd.write(img, rotation=PREVIEW_ROTATION, fit=True)`` draws the frame; with the native 240x320 window it is neither scaled nor rotated. ``img.flush()`` publishes JPEG preview frames to a connected host and returns immediately when no host is subscribed.
+- Ctrl-C stops the preview because the camera capture path services pending interpreter events before each frame; Ctrl-D soft-resets and restarts ``/main.py``.
 - The boot splash is a bring-up aid and can be removed from ``MAIN_PY`` once the port is stable.
 - To change the default application, edit ``board_inisetup.py``, push to ``feat/k10``, wait for CI, erase the board flash and flash the new firmware. For quick experiments, edit ``/main.py`` directly over the REPL.
 
@@ -205,7 +217,7 @@ The official K10 schematic (DFR0992, 11 pages) is the reference for the pin map 
    * - Speaker NS4168
      - I2S1: BCLK=GPIO0, LRCLK=GPIO38, SDATA=GPIO45; CTRL tied to 3V3, so the amplifier is always enabled.
    * - USB
-     - Native USB D-=GPIO19, D+=GPIO20; TinyUSB CDC and MSC; USB PID ``0x1001``.
+     - Native USB D-=GPIO19, D+=GPIO20; TinyUSB CDC and MSC; USB PID ``0x4003`` (see USB Drive and Model Transfer).
    * - Strapping pins
      - GPIO0, GPIO3, GPIO45 and GPIO46 are strapping pins; GPIO0 is shared with the speaker BCLK.
 
@@ -224,7 +236,7 @@ The NS4168 ``CTRL`` pin is tied to 3V3, so there is no software shutdown. Holdin
 Camera
 ~~~~~~
 
-The GC2145 streams landscape QVGA RGB565 frames into PSRAM. Its XCLK runs at 15 MHz because the sensor PLL does not lock at 10 MHz. SCCB reuses the board I2C0 bus installed with the legacy driver, and the sensor reset is driven by expander P01. The camera output is big-endian RGB565 and is byte-swapped to the native little-endian format (``ESP_VISION_K10_CAMERA_SWAP_RGB565=1``).
+The GC2145 streams a native 240x320 portrait window (QVGA) as RGB565 frames into PSRAM. The board backend programs the crop window with the same register algorithm as the ``set_framesize()`` of esp32-camera's GC2145 driver (subsample mode): a centred 480x640 window subsampled by two for 240x320, and 360x480 by three for the 120x160 QQVGA frame. The pixel count equals the landscape framesize, so the esp32-camera DMA buffers are unchanged and only the reported width/height are relabelled. Its XCLK runs at 15 MHz because the sensor PLL does not lock at 10 MHz. SCCB reuses the board I2C0 bus installed with the legacy driver, and the sensor reset is driven by expander P01. The camera output is big-endian RGB565 and is byte-swapped to the native little-endian format (``ESP_VISION_K10_CAMERA_SWAP_RGB565=1``).
 
 Boot Diagnostics
 ~~~~~~~~~~~~~~~~
@@ -251,22 +263,24 @@ Troubleshooting
    * - Red and blue are swapped
      - Check ``ESP_VISION_LCD_BGR_ORDER`` and MADCTL ``0x88`` for the panel, and ``ESP_VISION_K10_CAMERA_SWAP_RGB565`` for the camera.
    * - Image is upside down or mirrored
-     - ``PREVIEW_ROTATION`` defaults to ``180`` for an upright preview (centred 240x180 with black bars); set it to ``0`` if the picture is upside down, and use ``sensor.set_hmirror()`` or ``sensor.set_vflip()`` for mirroring.
+     - ``PREVIEW_ROTATION`` defaults to ``0`` for the native 240x320 window; set it to ``180`` if the picture is upside down, and use ``sensor.set_hmirror()`` or ``sensor.set_vflip()`` for mirroring.
+   * - The REPL ignores Ctrl-C while the preview runs
+     - Firmware older than this revision never serviced interpreter events in the capture path. Press RESET, send Ctrl-C during the boot splash and flash the current firmware.
    * - ``display.Display()`` raises an error
      - Check the expander log and I2C wiring. The vendor ``0x2A`` expander write is rejected by the XL9535 and must not be re-added.
    * - The old application still runs after flashing
      - ``/main.py`` already exists. Erase the flash and reflash, or remove ``/main.py`` over the REPL.
    * - No USB port appears
-     - Use a USB-C data cable, not a charge-only cable. On Windows look for VID ``303A`` and PID ``1001``. If the board is in download mode, it enumerates as an Espressif USB device.
+     - Use a USB-C data cable, not a charge-only cable. On Windows look for VID ``303A`` and PID ``4003``. If the board is in download mode, it enumerates as ``USB JTAG/serial debug unit`` on a different port; if Windows still lists the old port but not the new one, restart the old device node (see Flash the Board).
    * - No ``ESP_FLASH`` drive
-     - The Flash partition is unmounted, or the host has not assigned a drive letter. Check ``storage.status("flash")`` and the UART ``USB MSC LUN0`` line, verify VID ``303A``/PID ``1001`` in Device Manager, and assign a letter in Disk Management. Stale writer gate state is now recovered automatically at every boot. Older K10 builds enabled UVC by default (PID ``0x1021``); the current build uses CDC+MSC only.
+     - The Flash partition is unmounted, the host has not assigned a drive letter, or Windows bound ``USB JTAG debug unit`` (WinUSB) to the mass-storage interface; that happens with firmware that used PID ``0x1001`` (see USB Drive and Model Transfer). Check ``storage.status("flash")`` and the UART ``USB MSC LUN0`` line, verify VID ``303A``/PID ``4003`` in Device Manager, assign a letter in Disk Management and flash the current build. Older K10 builds enabled UVC by default (PID ``0x1021``); the current build uses CDC+MSC only.
    * - CI artifact is missing
      - Artifacts expire after 14 days. Re-run the workflow from the Actions page or push a new commit to ``feat/k10``.
 
 Versioning and Backups
 ----------------------
 
-The K10 work follows a per-task workflow: CI must be green, the change must be verified on the K10, and only then is a version tag and backup created. Existing tags are ``v0.4-alpha`` (``32903c1``), ``v0.4.1-alpha`` (``4ddc129``) and ``v0.5-alpha`` (``ad5789d``). Build ``1f05da9`` is verified on hardware (display and audio work; preview orientation pending correction); the current branch head carries the 180° preview rotation fix and the USB drive writer self-recovery, and becomes the next tag candidate once verified on hardware.
+The K10 work follows a per-task workflow: CI must be green, the change must be verified on the K10, and only then is a version tag and backup created. Existing tags are ``v0.4-alpha`` (``32903c1``), ``v0.4.1-alpha`` (``4ddc129``) and ``v0.5-alpha`` (``ad5789d``). Build ``1f05da9`` is verified on hardware (display and audio work; the landscape-only preview and the missing ``ESP_FLASH`` drive were traced afterwards). The current branch head carries the native portrait camera window, the interruptible preview, the USB PID change and the USB drive writer self-recovery, and becomes the next tag candidate once verified on hardware.
 
 Keep release backups outside the repository, for example in a sibling ``esp-vision-releases/<tag>/`` directory, with the source archive, the downloaded CI artifact and a short ``BACKUP.txt`` recording the tag, commit, build result and hardware verification. To create a tag after verification:
 

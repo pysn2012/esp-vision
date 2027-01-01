@@ -9,10 +9,10 @@ UNIHIKER K10 固件指南
 --------------
 
 - 开发板：DFRobot UNIHIKER K10（DFR0992），ESP32-S3-WROOM-1-N16R8，16 MiB Flash 和 8 MiB Octal PSRAM。
-- 摄像头：GC2145 200 万像素 DVP 传感器，QVGA（320x240）RGB565 采集。
+- 摄像头：GC2145 200 万像素 DVP 传感器，原生竖屏窗口采集：QVGA（240x320）RGB565。
 - 显示屏：ILI9341 240x320 竖屏 LCD，SPI2，40 MHz。
 - 音频：NS4168 I2S 功放，没有软件关断；固件通过持续输出 I2S 零数据流使其保持静音。
-- 已验证构建：``feat/k10`` 上的 ``1f05da9``。LCD 正常显示实时摄像头预览，扬声器保持静音；之前的反复重启、条纹显示和巨大噪声均已消失。硬件实测确认默认预览方向不正确（画面需顺时针旋转 90° 才与实际一致），本次修订将默认旋转改为 180° 并加入 USB 盘写入器状态的自恢复，等待 K10 硬件验证。
+- 已验证构建：``feat/k10`` 上的 ``1f05da9``。LCD 正常显示实时摄像头预览，扬声器保持静音；之前的反复重启、条纹显示和巨大噪声均已消失。后续构建的硬件实测确认了两个遗留缺陷：横向 QVGA 画面只能以 240x180 黑边条带或横躺方式显示；由于乐鑫 IDF 的 JTAG 驱动抢占了 MSC 接口，Windows 从未挂载 ``ESP_FLASH`` 磁盘。当前分支头部改为输出原生 240x320 竖屏窗口、默认 ``PREVIEW_ROTATION = 0``、预览期间可响应 Ctrl-C，并使用 USB PID ``0x4003``；等待 K10 硬件验证。
 - 主机传输：TinyUSB 复合设备，CDC 用于主机传输/REPL，MSC 用于复制模型和文件的 FAT 盘（``ESP_FLASH``）。本次移植未启用 Wi-Fi/TCP、UVC、H.264、RTSP、SD 卡、蓝牙和 ESP-NOW。
 
 将项目迁移到另一台电脑
@@ -105,15 +105,23 @@ Artifact 包含以下文件，其中 ``<rev>`` 是提交 SHA 的前七个字符�
 烧录开发板
 ---------------
 
-1. 使用 USB-C 数据线将 K10 连接到电脑。开发板会枚举为原生 USB 复合设备，VID 为 ``303A``，PID 为 ``1001``：一个用于主机传输/REPL 的 CDC 串口，以及一个名为 ``ESP_FLASH`` 的 MSC 磁盘。在 Windows 上，CDC 功能会显示为 COM 端口，无需额外驱动。
+1. 使用 USB-C 数据线将 K10 连接到电脑。开发板会枚举为原生 USB 复合设备，VID 为 ``303A``，PID 为 ``4003``：一个用于主机传输/REPL 的 CDC 串口，以及一个名为 ``ESP_FLASH`` 的 MSC 磁盘。在 Windows 上，CDC 功能会显示为 COM 端口，无需额外驱动。
 2. 查找端口：Windows 上为 ``COMx``，Linux 上为 ``/dev/ttyACM0``，macOS 上为 ``/dev/cu.usbmodem*``。
-3. 校验下载文件，并将合并镜像烧录到偏移 ``0x0``：
+3. 将运行中的固件交还给 ROM 引导加载程序。固件实现了 USB 复位协议，但 esptool 只在 PID 为 ``0x1001`` 时才自动发送 USB-Serial/JTAG 复位序列，因此请按示例传入 ``--before usb_reset``：
 
 .. code-block:: bash
 
-   python -m esptool --chip esp32s3 --port <PORT> --baud 460800 write_flash 0x0 esp-vision-UNIHIKER_K10-<rev>-firmware.bin
+   python -m esptool --chip esp32s3 --port <PORT> --before usb_reset --after no_reset chip_id
 
-在 Linux/macOS 上先用 ``sha256sum -c SHA256SUMS`` 校验校验和；在 Windows 上使用 ``Get-FileHash``。运行中的固件实现了 USB 复位协议，因此 esptool 通常会自动将开发板复位到下载模式。如果开发板为空白或无响应，请在复位或上电时拉低 BOOT 网络（GPIO0），然后释放。
+   开发板随后重启进入下载模式，应用端口消失，因此 esptool 会在 ``Connecting...`` 之后以串口错误结束；这是预期现象。ROM 会以 ``USB JTAG/serial debug unit``（VID ``303A``，PID ``1001``）的身份枚举到另一个端口。在 Windows 上，旧设备节点仍被列出时新端口可能不会出现：请重启该节点（在管理员终端执行 ``pnputil /restart-device "USB\VID_303A&PID_4003\<serial>"``，或在设备管理器中先禁用再启用），然后查找新端口。
+
+4. 将合并镜像烧录到偏移 ``0x0``，目标为下载模式端口，且不再复位（esptool v5 的选项写作 ``usb-reset``/``no-reset``/``write-flash``）：
+
+.. code-block:: bash
+
+   python -m esptool --chip esp32s3 --port <ROM_PORT> --before no_reset --baud 460800 write_flash 0x0 esp-vision-UNIHIKER_K10-<rev>-firmware.bin
+
+在 Linux/macOS 上先用 ``sha256sum -c SHA256SUMS`` 校验校验和；在 Windows 上使用 ``Get-FileHash``。如果开发板为空白，或交接未能进入下载模式，请在复位或上电时拉低 BOOT 网络（GPIO0），然后释放，并继续执行第二条命令。
 
 如果改为分别烧录各镜像，请使用 ``flasher_args.json`` 中的偏移：bootloader 位于 ``0x0``，分区表位于 ``0x8000``，应用程序位于 ``0x10000``。切勿将 ``-app.bin`` 烧录到 ``0x0``。
 
@@ -132,9 +140,9 @@ Artifact 包含以下文件，其中 ``<rev>`` 是提交 SHA 的前七个字符�
 
 - 扬声器保持静音；没有巨大噪声或反复重启。
 - LCD 显示约 1.5 秒的启动画面，包含 ``ESP-VISION``、``UNIHIKER K10``、``display ok`` 和复位原因，例如 ``reset: POWERON/BROWNOUT``。
-- LCD 显示约 1.5 秒的启动画面，包含 ``ESP-VISION``、``UNIHIKER K10``、``display ok`` 和复位原因，例如 ``reset: POWERON/BROWNOUT``。
-- 随后 LCD 显示实时摄像头预览：画面正向，位于屏幕中央的 240x180 横向区域内，上下各有黑边（GC2145 视场为横向，面板为竖屏）；红色物体显示为红色，蓝色物体显示为蓝色。
-- USB CDC REPL 打印 ``ESP-VISION UNIHIKER K10 ready`` 和 ``Camera OK: 320x240, live preview rotation=180``。
+- 随后 LCD 显示实时摄像头预览：画面 1:1 填满竖屏且方向正向（GC2145 输出原生 240x320 窗口，水平视场按面板的 3:4 比例裁剪）；红色物体显示为红色，蓝色物体显示为蓝色。
+- USB CDC REPL 打印 ``ESP-VISION UNIHIKER K10 ready`` 和 ``Camera OK: 240x320, live preview rotation=0``。
+- 在 REPL 中按 Ctrl-C 可中断预览并回到 ``>>>`` 提示符。
 
 如果相关引脚可访问，ESP-IDF 启动日志会输出到 UART0（GPIO43 TX、GPIO44 RX，115200 8N1）。关键日志行包括：
 
@@ -148,7 +156,8 @@ Artifact 包含以下文件，其中 ``<rev>`` 是提交 SHA 的前七个字符�
    esp_vision_camera: camera init: internal free=... largest=... dma largest=... psram free=...
    esp_vision_camera: camera init ok: ...
    [esp-vision] USB MSC LUN0 (ESP_FLASH): ready=1, writer=available
-   [esp-vision] camera started: sensor=0x2145 ... output=320x240 ...
+   esp_vision_camera: GC2145 window 480x640 at +560+280, output 240x320
+   [esp-vision] camera started: sensor=0x2145 ... output=240x320 ... portrait
 
 framebuffer 行中的 ``internal=0`` 表明 153600 字节的 LCD 帧缓冲位于 PSRAM，从而为摄像头保留内部 DMA RAM。
 
@@ -167,22 +176,24 @@ framebuffer 行中的 ``internal=0`` 表明 153600 字节的 LCD 帧缓冲位于
 U 盘与模型传输
 ----------------------------
 
-本次移植中 K10 没有 SD 卡槽，因此模型和其他文件存放在片内 Flash FAT 分区。USB 复合设备将该分区暴露为名为 ``ESP_FLASH`` 的大容量存储盘，同时由 CDC 承载主机传输和 REPL。固件将同一文件系统挂载在 ``/`` 和 ``/flash``，因此磁盘根目录就是 Python 的根目录。
+本次移植中 K10 没有 SD 卡槽，因此模型和其他文件存放在片内 Flash FAT 分区。USB 复合设备将该分区暴露为名为 ``ESP_FLASH`` 的大容量存储盘，同时由 CDC 承载主机传输和 REPL。固件将同一文件系统挂载在 ``/`` 和 ``/flash``，因此磁盘根目录就是 Python 的根目录。Windows 按 VID、PID 和接口编号绑定驱动：若使用 ESP32-S3 ROM USB-Serial-JTAG 的 PID ``0x1001``，乐鑫 IDF 的 ``idf-driver`` 安装包会为 ``VID_303A&PID_1001&MI_02`` 安装 WinUSB 驱动（``USB JTAG debug unit``），该编号既是 ROM 的 JTAG 接口，也是本 CDC+MSC 复合设备的 MSC 接口，因此磁盘不会出现。开发板因此使用 PID ``0x4003`` 枚举。
 
 1. 使用 USB-C 数据线连接 K10，等待 Windows、macOS 或 Linux 枚举出 CDC 端口和 ``ESP_FLASH`` 卷。盘符或挂载路径由主机分配；该卷约有 9 MB 空间。
 2. 将 ``.espdl`` 或 ``.tflite`` 文件复制到磁盘根目录。例如，将仓库中的 ``models/espdet/pico/face/espdet_pico_224_224_face.espdl`` 复制到该磁盘。
 3. 在 Python 中使用 ``/flash/<file>``，例如 ``espdl.ESPDet("/flash/espdet_pico_224_224_face.espdl", score=0.5, nms=0.7)``。仓库示例使用 ``/sdcard/...`` 路径；在 K10 上请改为 ``/flash/...``。
 4. 避免主机和 Python 同时写入。磁盘挂载期间读取模型没有问题，但不要让主机和正在运行的 Python 脚本同时编辑同一文件。脚本需要写文件前，请停止主机端复制或安全弹出磁盘。
-5. 如果未出现 ``ESP_FLASH`` 磁盘，请在 REPL 中按 Ctrl-C 中断预览并运行 ``import storage; print(storage.status("flash"))``。结果应显示 ``state='ready'`` 和 ``mounted=True``。从本次构建起，固件在每次启动时会自动恢复中断的主机租约和残留的写入器状态（UART 会打印 ``interrupted host lease recovered`` 或 ``quarantined writer state recovered``），因此 USB 盘不再因残留 NVS 状态而永久消失。如果磁盘仍未出现，UART 日志行 ``USB MSC LUN0 (ESP_FLASH): ready=...`` 会报告就绪状态和写入器模式，请把该行连同 ``storage.status`` 输出一起反馈。
+5. 如果未出现 ``ESP_FLASH`` 磁盘，请在 REPL 中按 Ctrl-C 中断预览并运行 ``import storage; print(storage.status("flash")}``。结果应显示 ``state='ready'`` 和 ``mounted=True``。固件在每次启动时会自动恢复中断的主机租约和残留的写入器状态（UART 会打印 ``interrupted host lease recovered`` 或 ``quarantined writer state recovered``）。在 Windows 上检查设备管理器：``UNIHIKER K10 Flash`` 接口必须使用 USB 大容量存储驱动，而不是 ``USB JTAG debug unit``（WinUSB）；该驱动属于 PID 为 ``0x1001`` 的旧固件，请烧录当前构建，如 Windows 仍保留该设备实例，请删除 ``USB JTAG debug unit`` 设备实例。否则 UART 日志行 ``USB MSC LUN0 (ESP_FLASH): ready=...`` 会报告就绪状态和写入器模式，请把该行连同 ``storage.status`` 输出一起反馈。
 
 默认应用与调优
 ------------------------------
 
 默认应用以 ``MAIN_PY`` 的形式保存在 ``boards/UNIHIKER_K10/board_inisetup.py`` 中，并冻结进固件。首次启动时，``py_inisetup.py`` 仅在 ``/main.py`` 不存在时将其写入 ``/main.py``。
 
-- ``PREVIEW_ROTATION = 180`` 将 GC2145 的默认输出（相对板卡正向旋转了 180°）转正。画面在竖屏上显示为 240x180 的居中横向区域，上下有黑边——传感器视场为横向，竖屏面板无法在保持画面方向的同时全屏填充。如果画面上下颠倒，将其改为 ``0``；``90`` 和 ``270`` 会转置画面以填满整屏，但场景会横躺着；有效值为 ``0``、``90``、``180`` 和 ``270``。
+- ``PREVIEW_ROTATION = 0`` 把 GC2145 的原生 240x320 窗口 1:1 画到面板上；传感器在该板卡上的默认方向是正向。如果个别机型画面上下颠倒，将其改为 ``180``；``90`` 和 ``270`` 会转置画面；有效值为 ``0``、``90``、``180`` 和 ``270``。
+- 在该板卡上 ``sensor.set_framesize(sensor.QVGA)`` 选择 240x320，``sensor.QQVGA`` 选择 120x160（``ESP_VISION_K10_CAMERA_PORTRAIT=1``）；若设为 ``ESP_VISION_K10_CAMERA_PORTRAIT=0``，传感器改为输出标准的横向 320x240 和 160x120 画面。
 - 使用 ``sensor.set_hmirror()`` 和 ``sensor.set_vflip()`` 可独立于预览旋转修正镜像画面。
-- ``lcd.write(img, rotation=PREVIEW_ROTATION, fit=True)`` 负责缩放和旋转画面；``img.flush()`` 向已连接的主机发布 JPEG 预览帧，没有主机订阅时会立即返回。
+- ``lcd.write(img, rotation=PREVIEW_ROTATION, fit=True)`` 负责绘制画面；使用原生 240x320 窗口时不缩放也不旋转。``img.flush()`` 向已连接的主机发布 JPEG 预览帧，没有主机订阅时会立即返回。
+- Ctrl-C 能中断预览，因为摄像头采集路径在每帧之前都会处理挂起的解释器事件；Ctrl-D 软复位并重新启动 ``/main.py``。
 - 启动画面是移植阶段的辅助手段，移植稳定后可从 ``MAIN_PY`` 中移除。
 - 要修改默认应用，编辑 ``board_inisetup.py``，推送到 ``feat/k10``，等待 CI 完成，擦除开发板 Flash 后烧录新固件。快速实验可直接通过 REPL 编辑 ``/main.py``。
 
@@ -206,7 +217,7 @@ U 盘与模型传输
    * - 扬声器 NS4168
      - I2S1：BCLK=GPIO0，LRCLK=GPIO38，SDATA=GPIO45；CTRL 接 3V3，因此功放始终使能。
    * - USB
-     - 原生 USB D-=GPIO19，D+=GPIO20；TinyUSB CDC 和 MSC；USB PID ``0x1001``。
+     - 原生 USB D-=GPIO19，D+=GPIO20；TinyUSB CDC 和 MSC；USB PID ``0x4003``（见“U 盘与模型传输”）。
    * - Strapping 引脚
      - GPIO0、GPIO3、GPIO45 和 GPIO46 是 strapping 引脚；GPIO0 与扬声器 BCLK 共用。
 
@@ -225,7 +236,7 @@ NS4168 的 ``CTRL`` 引脚接 3V3，因此没有软件关断。仅将 I2S 引脚
 摄像头
 ~~~~~~
 
-GC2145 将横向 QVGA RGB565 帧输出到 PSRAM。其 XCLK 运行在 15 MHz，因为传感器 PLL 在 10 MHz 下无法锁定。SCCB 复用使用旧版驱动安装的板级 I2C0 总线，传感器复位由扩展器 P01 驱动。摄像头输出为大端 RGB565，会被字节交换为原生小端格式（``ESP_VISION_K10_CAMERA_SWAP_RGB565=1``）。
+GC2145 以 RGB565 格式把原生 240x320 竖屏窗口（QVGA）输出到 PSRAM。板级后端使用与 esp32-camera GC2145 驱动 ``set_framesize()``（抽样模式）相同的寄存器算法设置裁剪窗口：240x320 使用居中的 480x640 窗口二分抽样，120x160 的 QQVGA 使用 360x480 窗口三分抽样。像素数与横向帧尺寸相同，因此 esp32-camera 的 DMA 缓冲保持不变，只是重新标注上报的宽高。其 XCLK 运行在 15 MHz，因为传感器 PLL 在 10 MHz 下无法锁定。SCCB 复用使用旧版驱动安装的板级 I2C0 总线，传感器复位由扩展器 P01 驱动。摄像头输出为大端 RGB565，会被字节交换为原生小端格式（``ESP_VISION_K10_CAMERA_SWAP_RGB565=1``）。
 
 启动诊断
 ~~~~~~~~~~~~~~~~
@@ -252,22 +263,24 @@ GC2145 将横向 QVGA RGB565 帧输出到 PSRAM。其 XCLK 运行在 15 MHz，�
    * - 红色和蓝色互换
      - 检查面板的 ``ESP_VISION_LCD_BGR_ORDER`` 和 MADCTL ``0x88``，以及摄像头的 ``ESP_VISION_K10_CAMERA_SWAP_RGB565``。
    * - 画面上下颠倒或镜像
-     - ``PREVIEW_ROTATION`` 默认为 ``180`` 以获得正向预览（居中 240x180，上下黑边）；如果画面上下颠倒则设为 ``0``，镜像时使用 ``sensor.set_hmirror()`` 或 ``sensor.set_vflip()``。
+     - ``PREVIEW_ROTATION`` 默认为 ``0`` 以显示原生 240x320 窗口；如果画面上下颠倒则设为 ``180``，镜像时使用 ``sensor.set_hmirror()`` 或 ``sensor.set_vflip()``。
+   * - 预览运行期间 REPL 不响应 Ctrl-C
+     - 早于本次修订的固件不会在采集路径中处理解释器事件。请按 RESET，在启动画面期间发送 Ctrl-C，然后烧录当前固件。
    * - ``display.Display()`` 抛出异常
      - 检查扩展器日志和 I2C 接线。厂商的 ``0x2A`` 扩展器写入会被 XL9535 拒绝，不得重新加入。
    * - 烧录后仍运行旧应用
      - ``/main.py`` 已存在。擦除 Flash 后重新烧录，或通过 REPL 删除 ``/main.py``。
    * - 没有出现 USB 端口
-     - 使用 USB-C 数据线，而不是仅充电线。Windows 上查找 VID ``303A`` 和 PID ``1001``。如果开发板处于下载模式，会枚举为 Espressif USB 设备。
+     - 使用 USB-C 数据线，而不是仅充电线。Windows 上查找 VID ``303A`` 和 PID ``4003``。如果开发板处于下载模式，会枚举为 ``USB JTAG/serial debug unit`` 并使用另一个端口；如果 Windows 仍列出旧端口而没有新端口，请重启旧设备节点（见“烧录开发板”）。
    * - 没有出现 ``ESP_FLASH`` 磁盘
-     - Flash 分区未挂载，或主机未分配盘符。检查 ``storage.status("flash")`` 和 UART 的 ``USB MSC LUN0`` 日志，在设备管理器中确认 VID ``303A``/PID ``1001``，并在磁盘管理中分配盘符。残留的写入器门控状态已在每次启动时自动恢复。旧版 K10 构建默认启用 UVC（PID ``0x1021``）；当前构建仅使用 CDC+MSC。
+     - Flash 分区未挂载、主机未分配盘符，或 Windows 为大容量存储接口绑定了 ``USB JTAG debug unit``（WinUSB）；后者出现在使用 PID ``0x1001`` 的固件上（见“U 盘与模型传输”）。检查 ``storage.status("flash")`` 和 UART 的 ``USB MSC LUN0`` 日志，在设备管理器中确认 VID ``303A``/PID ``4003``，在磁盘管理中分配盘符，并烧录当前构建。旧版 K10 构建默认启用 UVC（PID ``0x1021``）；当前构建仅使用 CDC+MSC。
    * - 找不到 CI artifact
      - Artifact 在 14 天后过期。请在 Actions 页面重新运行工作流，或向 ``feat/k10`` 推送新提交。
 
 版本与备份
 ----------------------
 
-K10 工作遵循按任务推进的流程：CI 必须通过，变更必须在 K10 上验证，之后才创建版本标签和备份。现有标签为 ``v0.4-alpha``（``32903c1``）、``v0.4.1-alpha``（``4ddc129``）和 ``v0.5-alpha``（``ad5789d``）。构建 ``1f05da9`` 已通过硬件验证（显示与音频正常，预览方向待修正）；当前分支头部包含预览旋转 180° 修正与 USB 盘写入器自恢复，验证通过后即为下一个标签的候选版本。
+K10 工作遵循按任务推进的流程：CI 必须通过，变更必须在 K10 上验证，之后才创建版本标签和备份。现有标签为 ``v0.4-alpha``（``32903c1``）、``v0.4.1-alpha``（``4ddc129``）和 ``v0.5-alpha``（``ad5789d``）。构建 ``1f05da9`` 已通过硬件验证（显示与音频正常；只能横向预览和缺少 ``ESP_FLASH`` 磁盘的问题随后被定位）。当前分支头部包含原生竖屏摄像头窗口、可中断的预览、USB PID 变更和 USB 盘写入器自恢复，验证通过后即为下一个标签的候选版本。
 
 将发布备份保存在仓库之外，例如同级的 ``esp-vision-releases/<tag>/`` 目录，包含源码归档、下载的 CI artifact，以及记录标签、提交、构建结果和硬件验证情况的简短 ``BACKUP.txt``。验证通过后创建标签：
 

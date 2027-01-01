@@ -11,9 +11,14 @@
 #define MICROPY_HW_ENABLE_USBDEV (1)
 #define MICROPY_HW_USB_CDC (1)
 #define MICROPY_HW_USB_CDC_DTR_RTS_BOOTLOADER (1)
-// Present the software reset protocol as USB-Serial/JTAG so esptool selects
-// its USBJTAGSerialReset sequence. This OTG device does not expose JTAG.
-#define MICROPY_HW_USB_PID (0x1001)
+// Do not reuse the ESP32-S3 ROM USB-Serial-JTAG PID (0x1001): on this composite
+// the CDC owns interfaces 0-1 and MSC is interface 2, exactly like the ROM's
+// JTAG interface, and the ESP-IDF Windows driver (libwdi "USB JTAG debug unit")
+// binds WinUSB to every VID_303A&PID_1001&MI_02 whatever its class, so the
+// ESP_FLASH drive never appears as a disk. 0x4003 is the default MicroPython
+// composite PID (0x4000 | CDC | MSC); esptool then needs --before usb_reset
+// or a manual BOOT to enter download mode. This OTG device exposes no JTAG.
+#define MICROPY_HW_USB_PID (0x4003)
 #define MICROPY_HW_ESP_USB_SERIAL_JTAG (0)
 #define MICROPY_HW_ENABLE_USB_RUNTIME_DEVICE (0)
 // The K10 exposes USB-C only; keep the REPL on TinyUSB CDC.

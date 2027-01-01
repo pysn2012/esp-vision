@@ -13,6 +13,8 @@
 #include "debug.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "py/runtime.h"
+#include "sdkconfig.h"
 
 #include "k10_board.h"
 
@@ -25,6 +27,11 @@
  * I2C0 bus with the PCA9555-compatible expander, which also drives the
  * sensor reset line, so the driver must reuse the already installed port
  * instead of installing its own.
+ *
+ * With ESP_VISION_K10_CAMERA_PORTRAIT the sensor outputs a native 240x320
+ * (QVGA) or 120x160 (QQVGA) window. esp32-camera still allocates and labels
+ * the frame buffers with the landscape sizes because the pixel counts are
+ * identical; this backend remembers the layout it programmed.
  */
 
 /*
@@ -66,6 +73,34 @@
 
 #define ESP_VISION_CAMERA_CAPTURE_RETRY_COUNT 3
 
+/* GC2145 page-0 registers of the crop window (esp32-camera gc2145_regs.h). */
+#define GC2145_PID                    (0x2145)
+#define GC2145_REG_PAGE_SELECT        (0xFE)
+#define GC2145_REG_ROW_START_HIGH     (0x09)
+#define GC2145_REG_ROW_START_LOW      (0x0A)
+#define GC2145_REG_COL_START_HIGH     (0x0B)
+#define GC2145_REG_COL_START_LOW      (0x0C)
+#define GC2145_REG_WIN_HEIGHT_HIGH    (0x0D)
+#define GC2145_REG_WIN_HEIGHT_LOW     (0x0E)
+#define GC2145_REG_WIN_WIDTH_HIGH     (0x0F)
+#define GC2145_REG_WIN_WIDTH_LOW      (0x10)
+#define GC2145_REG_CROP_ENABLE        (0x90)
+#define GC2145_REG_OUT_HEIGHT_HIGH    (0x95)
+#define GC2145_REG_OUT_HEIGHT_LOW     (0x96)
+#define GC2145_REG_OUT_WIDTH_HIGH     (0x97)
+#define GC2145_REG_OUT_WIDTH_LOW      (0x98)
+#define GC2145_REG_SUBSAMPLE          (0x99)
+#define GC2145_REG_SUBSAMPLE_RATIOS   (0x9B) /* 0x9B-0xA2 */
+#define GC2145_ARRAY_WIDTH            (1600U)
+#define GC2145_ARRAY_HEIGHT           (1200U)
+
+/* Sensor subsample ratio and its page-0 register values (0x99, 0x9B-0xA2). */
+typedef struct {
+    uint16_t numerator;
+    uint16_t denominator;
+    uint8_t regs[9];
+} k10_gc2145_ratio_t;
+
 typedef struct {
     bool initialized;
     bool hmirror;
@@ -78,6 +113,9 @@ typedef struct {
     uint32_t active_input_offset_y;
     uint32_t width;
     uint32_t height;
+    /* Landscape size esp32-camera reports in camera_fb_t for the same buffer. */
+    uint32_t driver_width;
+    uint32_t driver_height;
     pixformat_t output_pixfmt;
 } esp_vision_camera_context_t;
 
@@ -88,7 +126,8 @@ static esp_vision_camera_context_t s_camera = {
     .output_pixfmt = PIXFORMAT_RGB565,
 };
 
-static void esp_vision_camera_set_dimensions(uint32_t width, uint32_t height)
+static void esp_vision_camera_set_dimensions(uint32_t width, uint32_t height,
+                                             uint32_t driver_width, uint32_t driver_height)
 {
     s_camera.raw_input_width = width;
     s_camera.raw_input_height = height;
@@ -98,14 +137,144 @@ static void esp_vision_camera_set_dimensions(uint32_t width, uint32_t height)
     s_camera.active_input_offset_y = 0;
     s_camera.width = width;
     s_camera.height = height;
+    s_camera.driver_width = driver_width;
+    s_camera.driver_height = driver_height;
 }
 
 static void esp_vision_camera_set_defaults(void)
 {
     esp_vision_camera_set_dimensions(ESP_VISION_CAMERA_OUTPUT_QVGA_WIDTH,
-                                     ESP_VISION_CAMERA_OUTPUT_QVGA_HEIGHT);
+                                     ESP_VISION_CAMERA_OUTPUT_QVGA_HEIGHT,
+                                     ESP_VISION_CAMERA_DRIVER_QVGA_WIDTH,
+                                     ESP_VISION_CAMERA_DRIVER_QVGA_HEIGHT);
     s_camera.output_pixfmt = PIXFORMAT_RGB565;
 }
+
+#if ESP_VISION_K10_CAMERA_PORTRAIT
+/*
+ * Program the GC2145 crop window for an arbitrary output size.
+ *
+ * This mirrors set_framesize() of esp32-camera's gc2145 driver with the same
+ * register algorithm, so the only difference to the stock landscape frames is
+ * the width/height pair: a centred 3:4 crop of the array, subsampled so the
+ * output is 240 columns by 320 rows for QVGA. The S3 DVP/LCD_CAM capture and
+ * the DMA buffers are byte-count based and frame-delimited by VSYNC, so a
+ * portrait frame of the same pixel count needs no driver change.
+ */
+static esp_err_t k10_gc2145_set_window(sensor_t *sensor, bool qvga_or_larger,
+                                       uint16_t width, uint16_t height)
+{
+    if ((sensor == NULL) || (sensor->set_reg == NULL) || (sensor->id.PID != GC2145_PID)) {
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+
+    uint16_t win_w = GC2145_ARRAY_WIDTH;
+    uint16_t win_h = GC2145_ARRAY_HEIGHT;
+
+#if CONFIG_GC_SENSOR_SUBSAMPLE_MODE
+    /* Subsample ratios from esp32-camera gc2145.c: 0x99 and 0x9B-0xA2. */
+    static const k10_gc2145_ratio_t ratios[] = {
+        {140, 420, {0x33, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}}, /* 1/3 */
+        {210, 420, {0x22, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}}, /* 1/2 */
+        {240, 420, {0x77, 0x02, 0x46, 0x02, 0x46, 0x02, 0x46, 0x02, 0x46}}, /* 4/7 */
+        {252, 420, {0x55, 0x02, 0x04, 0x02, 0x04, 0x02, 0x04, 0x02, 0x04}}, /* 3/5 */
+        {280, 420, {0x33, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00}}, /* 2/3 */
+    };
+    const k10_gc2145_ratio_t *ratio = NULL;
+    /* Like the stock driver, QVGA and larger start at 1/2 to keep the frame
+     * rate; smaller sizes start at 1/3. */
+    size_t i = qvga_or_larger ? 1 : 0;
+    for (; i < sizeof(ratios) / sizeof(ratios[0]); i++) {
+        ratio = &ratios[i];
+        if (((GC2145_ARRAY_WIDTH * ratio->numerator / ratio->denominator) >= width) &&
+                ((GC2145_ARRAY_HEIGHT * ratio->numerator / ratio->denominator) >= height)) {
+            win_w = (uint16_t)(width * ratio->denominator / ratio->numerator);
+            win_h = (uint16_t)(height * ratio->denominator / ratio->numerator);
+            break;
+        }
+    }
+    if (i >= sizeof(ratios) / sizeof(ratios[0])) {
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+#elif CONFIG_GC_SENSOR_WINDOWING_MODE
+    win_w = width;
+    win_h = height;
+#else
+#error "UNIHIKER K10 camera needs CONFIG_GC_SENSOR_SUBSAMPLE_MODE or CONFIG_GC_SENSOR_WINDOWING_MODE"
+#endif
+
+    const uint16_t row_s = (uint16_t)((GC2145_ARRAY_HEIGHT - win_h) / 2);
+    const uint16_t col_s = (uint16_t)((GC2145_ARRAY_WIDTH - win_w) / 2);
+
+    const struct {
+        uint8_t reg;
+        uint8_t value;
+    } regs[] = {
+        {GC2145_REG_PAGE_SELECT, 0x00},
+        {GC2145_REG_CROP_ENABLE, 0x01},
+        {GC2145_REG_ROW_START_HIGH, (uint8_t)(row_s >> 8)},
+        {GC2145_REG_ROW_START_LOW, (uint8_t)(row_s & 0xFF)},
+        {GC2145_REG_COL_START_HIGH, (uint8_t)(col_s >> 8)},
+        {GC2145_REG_COL_START_LOW, (uint8_t)(col_s & 0xFF)},
+#if CONFIG_GC_SENSOR_SUBSAMPLE_MODE
+        {GC2145_REG_WIN_HEIGHT_HIGH, (uint8_t)((win_h + 8) >> 8)},
+        {GC2145_REG_WIN_HEIGHT_LOW, (uint8_t)((win_h + 8) & 0xFF)},
+        {GC2145_REG_WIN_WIDTH_HIGH, (uint8_t)((win_w + 16) >> 8)},
+        {GC2145_REG_WIN_WIDTH_LOW, (uint8_t)((win_w + 16) & 0xFF)},
+#else
+        {GC2145_REG_WIN_HEIGHT_HIGH, (uint8_t)((height + 8) >> 8)},
+        {GC2145_REG_WIN_HEIGHT_LOW, (uint8_t)((height + 8) & 0xFF)},
+        {GC2145_REG_WIN_WIDTH_HIGH, (uint8_t)((width + 8) >> 8)},
+        {GC2145_REG_WIN_WIDTH_LOW, (uint8_t)((width + 8) & 0xFF)},
+#endif
+        {GC2145_REG_OUT_HEIGHT_HIGH, (uint8_t)(height >> 8)},
+        {GC2145_REG_OUT_HEIGHT_LOW, (uint8_t)(height & 0xFF)},
+        {GC2145_REG_OUT_WIDTH_HIGH, (uint8_t)(width >> 8)},
+        {GC2145_REG_OUT_WIDTH_LOW, (uint8_t)(width & 0xFF)},
+    };
+
+    for (size_t r = 0; r < sizeof(regs) / sizeof(regs[0]); r++) {
+        if (sensor->set_reg(sensor, regs[r].reg, 0xFF, regs[r].value) != 0) {
+            ESP_LOGE(TAG, "window write 0x%02X failed", regs[r].reg);
+            return ESP_FAIL;
+        }
+    }
+
+#if CONFIG_GC_SENSOR_SUBSAMPLE_MODE
+    if (sensor->set_reg(sensor, GC2145_REG_SUBSAMPLE, 0xFF, ratio->regs[0]) != 0) {
+        return ESP_FAIL;
+    }
+    for (size_t r = 0; r < 8; r++) {
+        if (sensor->set_reg(sensor, (int)(GC2145_REG_SUBSAMPLE_RATIOS + r), 0xFF, ratio->regs[r + 1]) != 0) {
+            return ESP_FAIL;
+        }
+    }
+#endif
+
+    ESP_LOGI(TAG, "GC2145 window %ux%u at +%u+%u, output %ux%u",
+             (unsigned int)win_w, (unsigned int)win_h, (unsigned int)col_s, (unsigned int)row_s,
+             (unsigned int)width, (unsigned int)height);
+    return ESP_OK;
+}
+
+/* Re-program the stock landscape frame to the portrait window of the same
+ * framesize. Called right after esp32-camera set the framesize. */
+static esp_err_t k10_camera_apply_output(sensor_t *sensor, framesize_t framesize,
+                                         uint32_t width, uint32_t height)
+{
+    return k10_gc2145_set_window(sensor, framesize >= FRAMESIZE_QVGA, (uint16_t)width, (uint16_t)height);
+}
+#else
+static esp_err_t k10_camera_apply_output(sensor_t *sensor, framesize_t framesize,
+                                         uint32_t width, uint32_t height)
+{
+    (void)sensor;
+    (void)framesize;
+    (void)width;
+    (void)height;
+    return ESP_OK;
+}
+#endif
 
 void esp_vision_camera_init0(void)
 {
@@ -282,6 +451,15 @@ esp_err_t esp_vision_camera_init(void)
             return ESP_FAIL;
         }
     }
+    /* esp32-camera has programmed the landscape frame of requested_size;
+     * switch it to the portrait window when the board is configured for it. */
+    ret = k10_camera_apply_output(sensor, requested_size, s_camera.width, s_camera.height);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "GC2145 output window %ux%u failed: %s",
+                 (unsigned int)s_camera.width, (unsigned int)s_camera.height, esp_err_to_name(ret));
+        (void)esp_camera_deinit();
+        return ret;
+    }
     (void)sensor->set_hmirror(sensor, s_camera.hmirror ? 1 : 0);
     (void)sensor->set_vflip(sensor, s_camera.vflip ? 1 : 0);
     s_camera.initialized = true;
@@ -290,7 +468,7 @@ esp_err_t esp_vision_camera_init(void)
                             " raw=%" PRIu32 "x%" PRIu32
                             " active=%" PRIu32 "x%" PRIu32 "+%" PRIu32 "+%" PRIu32
                             " output=%" PRIu32 "x%" PRIu32
-                            " input=rgb565 driver=esp32-camera pixfmt=%" PRIu32 "\r\n",
+                            " input=rgb565 driver=esp32-camera pixfmt=%" PRIu32 "%s\r\n",
                             ESP_VISION_CAMERA_SENSOR_ID,
                             s_camera.raw_input_width,
                             s_camera.raw_input_height,
@@ -300,7 +478,8 @@ esp_err_t esp_vision_camera_init(void)
                             s_camera.active_input_offset_y,
                             s_camera.width,
                             s_camera.height,
-                            (uint32_t)s_camera.output_pixfmt);
+                            (uint32_t)s_camera.output_pixfmt,
+                            (s_camera.width != s_camera.driver_width) ? " portrait" : "");
     return ESP_OK;
 }
 
@@ -381,9 +560,22 @@ esp_err_t esp_vision_camera_set_framesize(esp_vision_camera_framesize_t framesiz
         if (sensor->set_framesize(sensor, esp32_framesize) != 0) {
             return ESP_FAIL;
         }
+        ret = k10_camera_apply_output(sensor, esp32_framesize, width, height);
+        if (ret != ESP_OK) {
+            /* Leave the backend on the layout esp32-camera actually streams. */
+            esp_vision_camera_set_dimensions(s_camera.driver_width, s_camera.driver_height,
+                                             s_camera.driver_width, s_camera.driver_height);
+            return ret;
+        }
     }
 
-    esp_vision_camera_set_dimensions(width, height);
+    esp_vision_camera_set_dimensions(width, height,
+                                     esp32_framesize == FRAMESIZE_QQVGA
+                                         ? ESP_VISION_CAMERA_DRIVER_QQVGA_WIDTH
+                                         : ESP_VISION_CAMERA_DRIVER_QVGA_WIDTH,
+                                     esp32_framesize == FRAMESIZE_QQVGA
+                                         ? ESP_VISION_CAMERA_DRIVER_QQVGA_HEIGHT
+                                         : ESP_VISION_CAMERA_DRIVER_QVGA_HEIGHT);
     return ESP_OK;
 }
 
@@ -474,6 +666,12 @@ esp_err_t esp_vision_camera_capture_into(uint8_t *pixels, size_t pixels_size)
         return ESP_ERR_INVALID_SIZE;
     }
 
+    /* esp_camera_fb_get() blocks in FreeRTOS without reaching a MicroPython
+     * poll hook, so a preview loop of snapshot/write/flush would never run
+     * scheduled callbacks or raise a pending Ctrl-C. Service them here, where
+     * no frame buffer is borrowed yet. */
+    mp_handle_pending(MP_HANDLE_PENDING_CALLBACKS_AND_EXCEPTIONS);
+
     for (int attempt = 0; attempt < ESP_VISION_CAMERA_CAPTURE_RETRY_COUNT; attempt++) {
         camera_fb_t *fb = esp_camera_fb_get();
         if (fb == NULL) {
@@ -481,15 +679,18 @@ esp_err_t esp_vision_camera_capture_into(uint8_t *pixels, size_t pixels_size)
         }
 
         esp_err_t ret = ESP_OK;
+        /* The driver labels the buffer with its own landscape framesize
+         * table; the pixel count is what matters for the copy below. */
         if ((fb->format != ESP32_CAMERA_PIXFORMAT_RGB565) ||
-                (fb->width != s_camera.width) || (fb->height != s_camera.height)) {
+                (fb->width != s_camera.driver_width) || (fb->height != s_camera.driver_height) ||
+                ((size_t)fb->width * (size_t)fb->height != (size_t)s_camera.width * (size_t)s_camera.height)) {
             esp_vision_debug_printf("[esp-vision] camera frame mismatch: fmt=%u size=%ux%u\r\n",
                                     (unsigned int)fb->format,
                                     (unsigned int)fb->width,
                                     (unsigned int)fb->height);
             ret = ESP_ERR_INVALID_RESPONSE;
         } else {
-            const size_t pixel_count = (size_t)fb->width * (size_t)fb->height;
+            const size_t pixel_count = (size_t)s_camera.width * (size_t)s_camera.height;
             if (fb->len < pixel_count * sizeof(uint16_t)) {
                 ret = ESP_ERR_INVALID_RESPONSE;
             } else if (s_camera.output_pixfmt == PIXFORMAT_RGB565) {

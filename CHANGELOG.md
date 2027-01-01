@@ -6,6 +6,12 @@ All notable changes to ESP-VISION are recorded here. The format follows [Keep a 
 
 ### Added
 
+- Add UNIHIKER K10 (DFRobot DFR0992, ESP32-S3-WROOM-1-N16R8) board support: a board-local ILI9341 display backend with shared I2C0/XL9535-compatible expander bring-up, switch-only backlight, vendor-matched orientation and colour order and RGB565 byte swap, plus a GC2145 DVP camera backend that captures a native 240x320 portrait QVGA window into PSRAM with SCCB reuse and expander-driven sensor reset. `sensor.get_framesize()` now resolves the frame size through the board's framesize table instead of hard-coded landscape sizes, so portrait boards report `QVGA` correctly.
+
+- Add a weak `esp_vision_board_early_init()` hook called at the start of `app_main()`, before MicroPython, USB, backlight or camera initialization. Boards without an early power or audio hook use the empty default; the K10 uses it to silence its always-enabled NS4168 amplifier with a continuous I2S zero stream.
+
+- Add a bilingual UNIHIKER K10 firmware guide covering builds, the ROM download hand-off, hardware verification, tuning and troubleshooting, link it from the how-to indexes and README files, and register the K10 board image in the documentation board model so the generated board support table builds. The guide also documents the Windows WinUSB driver conflict that lets `VID_303A&PID_1001&MI_02` claim the MSC interface of a CDC+MSC composite; the K10 enumerates with the standard MicroPython composite PID `0x4003` to avoid it.
+
 - Add a reproducible full P4X-EYE Runtime resource benchmark preset with 64-bit CPU accounting, matched cache settings and paired-run instructions.
 
 - Provide a P4 mixed-load benchmark for half-size RGB565 copies, garbage collection and hardware H.264 encoding.

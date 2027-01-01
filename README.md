@@ -92,7 +92,7 @@ cd esp-vision
 idf.py --board ESP32_P4X_EYE -p /dev/ttyACM0 build flash monitor
 ```
 
-- `--board ESP32_P4X_EYE`: Selects the board configuration; replace `ESP32_P4X_EYE` with another supported board when required.
+- `--board ESP32_P4X_EYE`: Selects the board configuration; replace `ESP32_P4X_EYE` with another supported board when required. For the DFRobot UNIHIKER K10, see the [UNIHIKER K10 firmware guide](docs/en/how-to/unihiker-k10.rst) for flashing and hardware notes.
 - `-p /dev/ttyACM0`: Selects the device port; replace `/dev/ttyACM0` with the port reported by the development host.
 - `build`: Configures the project and compiles the firmware.
 - `flash`: Writes the generated firmware image to the connected device.

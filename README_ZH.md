@@ -92,7 +92,7 @@ cd esp-vision
 idf.py --board ESP32_P4X_EYE -p /dev/ttyACM0 build flash monitor
 ```
 
-- `--board ESP32_P4X_EYE`：选择开发板配置；需要使用其他开发板时，请将 `ESP32_P4X_EYE` 替换为受支持的开发板。
+- `--board ESP32_P4X_EYE`：选择开发板配置；需要使用其他开发板时，请将 `ESP32_P4X_EYE` 替换为受支持的开发板。使用 DFRobot UNIHIKER K10 时，烧录与硬件说明见 [UNIHIKER K10 固件指南](docs/zh_CN/how-to/unihiker-k10.rst)。
 - `-p /dev/ttyACM0`：选择设备端口；请将 `/dev/ttyACM0` 替换为开发主机识别到的端口。
 - `build`：配置项目并编译固件。
 - `flash`：将生成的固件镜像烧录到所连接的设备。

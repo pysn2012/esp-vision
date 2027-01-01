@@ -16,5 +16,6 @@ Task-oriented guides for extending ESP-VISION.
    add-model
    train-espdet-pico
    add-board
+   unihiker-k10
    ev-mux-v4
    agent-code-generation

@@ -52,6 +52,7 @@ BOARD_IMAGES = {
     'EQUES_EQ5M': '../../_static/boards/EQUES_EQ5M/EQUES-EQ5M.jpg',
     'AtomS3R-M12': '../../_static/boards/AtomS3R-M12/AtomS3R-M12.png',
     'ESP32_S31_CHATBOT': '../../_static/ESP-VISION_logo.svg',
+    'UNIHIKER_K10': '../../_static/ESP-VISION_logo.svg',
     'ESP32_S31_MOSAICO': (
         'https://raw.githubusercontent.com/espressif/esp-dev-kits/master/'
         'docs/_static/esp-mosaico/esp-mosaico-v1.2-isometric.png'

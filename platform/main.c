@@ -111,6 +111,11 @@ static native_code_node_t *native_code_head = NULL;
 
 static void esp_native_code_free_all(void);
 
+MP_WEAK void esp_vision_board_early_init(void)
+{
+    /* Boards without an early power/audio hook use this empty default. */
+}
+
 int vprintf_null(const char *format, va_list ap)
 {
     return 0;
@@ -414,6 +419,7 @@ void boardctrl_startup(void)
 
 void MICROPY_ESP_IDF_ENTRY(void)
 {
+    esp_vision_board_early_init();
     MICROPY_BOARD_STARTUP();
 
     xTaskCreatePinnedToCore(mp_task,

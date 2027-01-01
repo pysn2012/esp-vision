@@ -179,6 +179,7 @@ list(APPEND IDF_COMPONENTS
     esp_driver_ppa
     esp_driver_jpeg
     esp_driver_gpio
+    esp_driver_i2s
     esp_driver_ledc
     esp_lcd
     esp_app_format

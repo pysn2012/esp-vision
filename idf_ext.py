@@ -44,6 +44,7 @@ ESP_VISION_ACTIONS = {
     "flash",
     "fullclean",
     "menuconfig",
+    "merge-bin",
     "monitor",
     "reconfigure",
     "size",
@@ -52,8 +53,8 @@ PASSTHROUGH_ACTIONS = {"docs", "help", "python-clean"}
 # IDF Component Manager inserts this task after a requested fullclean.
 INTERNAL_ACTIONS = {"remove_managed_components"}
 SUPPORTED_ACTIONS_HELP = (
-    "build, app, flash, app-flash, monitor, menuconfig, clean, fullclean, reconfigure, size, "
-    "erase-flash"
+    "build, app, flash, app-flash, monitor, menuconfig, merge-bin, clean, fullclean, reconfigure, "
+    "size, erase-flash"
 )
 
 # Runtime product suffix, esptool chip name, possible ROM USB PIDs. S3 CDC

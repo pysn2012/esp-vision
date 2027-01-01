@@ -173,14 +173,18 @@ static mp_obj_t sensor_get_framesize(void)
     uint32_t width = esp_vision_camera_get_width();
     uint32_t height = esp_vision_camera_get_height();
 
-    if ((width == 160) && (height == 120)) {
-        return MP_OBJ_NEW_SMALL_INT(ESP_VISION_CAMERA_FRAMESIZE_QQVGA);
-    }
-    if ((width == 320) && (height == 240)) {
-        return MP_OBJ_NEW_SMALL_INT(ESP_VISION_CAMERA_FRAMESIZE_QVGA);
-    }
-    if ((width == 640) && (height == 480)) {
-        return MP_OBJ_NEW_SMALL_INT(ESP_VISION_CAMERA_FRAMESIZE_VGA);
+    /* Ask the board for its framesize table: boards may output sizes other
+     * than the landscape QQVGA/QVGA/VGA layouts (for example a portrait
+     * 240x320 QVGA). */
+    for (uint32_t framesize = ESP_VISION_CAMERA_FRAMESIZE_QQVGA;
+            framesize <= ESP_VISION_CAMERA_FRAMESIZE_VGA; framesize++) {
+        uint32_t candidate_width = 0;
+        uint32_t candidate_height = 0;
+        if ((esp_vision_camera_get_framesize_dimensions((esp_vision_camera_framesize_t)framesize,
+                                                        &candidate_width, &candidate_height) == ESP_OK) &&
+                (candidate_width == width) && (candidate_height == height)) {
+            return MP_OBJ_NEW_SMALL_INT(framesize);
+        }
     }
 
     mp_raise_msg(&mp_type_ValueError, MP_ERROR_TEXT("unknown frame size"));

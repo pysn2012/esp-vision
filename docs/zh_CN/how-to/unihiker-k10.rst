@@ -266,6 +266,8 @@ GC2145 以 RGB565 格式把原生 240x320 竖屏窗口（QVGA）输出到 PSRAM�
      - ``PREVIEW_ROTATION`` 默认为 ``0`` 以显示原生 240x320 窗口；如果画面上下颠倒则设为 ``180``，镜像时使用 ``sensor.set_hmirror()`` 或 ``sensor.set_vflip()``。
    * - 预览运行期间 REPL 不响应 Ctrl-C
      - 早于本次修订的固件不会在采集路径中处理解释器事件。请按 RESET，在启动画面期间发送 Ctrl-C，然后烧录当前固件。
+   * - 从主机运行脚本时 ``sensor.skip_frames()`` 报 ``camera error: ESP_FAIL``
+     - 早于本次修订的固件在 LCD 使用过后重新打开摄像头时，S3 的 GDMA 触发源仍是旧通道，因此收不到帧。请烧录当前固件；esp32-camera 的 S3 GDMA 生命周期补丁会在构建时应用。
    * - ``display.Display()`` 抛出异常
      - 检查扩展器日志和 I2C 接线。厂商的 ``0x2A`` 扩展器写入会被 XL9535 拒绝，不得重新加入。
    * - 烧录后仍运行旧应用

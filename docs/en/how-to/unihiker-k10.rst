@@ -266,6 +266,8 @@ Troubleshooting
      - ``PREVIEW_ROTATION`` defaults to ``0`` for the native 240x320 window; set it to ``180`` if the picture is upside down, and use ``sensor.set_hmirror()`` or ``sensor.set_vflip()`` for mirroring.
    * - The REPL ignores Ctrl-C while the preview runs
      - Firmware older than this revision never serviced interpreter events in the capture path. Press RESET, send Ctrl-C during the boot splash and flash the current firmware.
+   * - A script run from the host fails with ``camera error: ESP_FAIL`` in ``sensor.skip_frames()``
+     - Firmware older than this revision re-opened the camera with a stale S3 GDMA trigger after the LCD had been used, so no frame arrived. Flash the current firmware; the esp32-camera S3 GDMA lifecycle patch is applied at build time.
    * - ``display.Display()`` raises an error
      - Check the expander log and I2C wiring. The vendor ``0x2A`` expander write is rejected by the XL9535 and must not be re-added.
    * - The old application still runs after flashing
